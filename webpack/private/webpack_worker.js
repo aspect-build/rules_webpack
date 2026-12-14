@@ -22,10 +22,18 @@ const FIXED_ARGS = process.argv
   .filter(arg => arg !== '--persistent_worker' && !arg.startsWith('@'))
 
 class WebpackWorker extends WebpackCLI {
-  /** @type {import("webpack").Compiler | null} */
+  /** @type {import("webpack").Compiler | import("webpack").MultiCompiler | null} */
   compiler = null
   /** @type {import("@bazel/worker").Inputs | null} */
   previousInputs = null
+
+  /** @returns {import("webpack").Compiler[]} */
+  getCompilers() {
+    if (!this.compiler) {
+      return []
+    }
+    return this.compiler.compilers || [this.compiler]
+  }
 
   /** @type {{[k: string]: unknown} | null} */
   options = null
@@ -102,41 +110,42 @@ class WebpackWorker extends WebpackCLI {
 
       // The output directory will be cleaned between runs, however webpack assumes the
       // output directory will not be modified and caches the file system state.
+      for (const compiler of this.getCompilers()) {
+        // Webpack5: clear the "previously emitted" cache
+        // https://github.com/webpack/webpack/blob/v5.36.2/lib/Compiler.js#L783-L788
+        if (compiler._assetEmittingPreviousFiles) {
+          compiler.hooks.afterEmit.tap("rules_webpack", () => compiler._assetEmittingPreviousFiles.clear());
+        } else {
+          // Webpack4: patch the compiler to ensure all assets are re-written on each completion
+          const fsCache = new Map()
+          const fsWrites = new Set()
 
-      // Webpack5: clear the "previously emitted" cache
-      // https://github.com/webpack/webpack/blob/v5.36.2/lib/Compiler.js#L783-L788
-      if (this.compiler._assetEmittingPreviousFiles) {
-        this.compiler.hooks.afterEmit.tap("rules_webpack", () => this.compiler._assetEmittingPreviousFiles.clear());
-      } else {
-        // Webpack4: patch the compiler to ensure all assets are re-written on each completion
-        const fsCache = new Map()
-        const fsWrites = new Set()
+          // Clear the "writes" before compilation.
+          compiler.hooks.emit.tap('rules_webpack', () => fsWrites.clear())
 
-        // Clear the "writes" before compilation.
-        this.compiler.hooks.emit.tap('rules_webpack', () => fsWrites.clear())
-
-        // Cache all file write operations throughout compilation
-        const originalWriteFile = this.compiler.outputFileSystem.writeFile
-        this.compiler.outputFileSystem.writeFile = function workerWriteFile(p, data, cb) {
-          fsCache.set(p, data)
-          fsWrites.add(p)
-          return originalWriteFile.apply(this, arguments)
-        }
-
-        // Ensure all past write operations are rewritten.
-        this.compiler.hooks.afterEmit.tap('rules_webpack', () => {
-          for (const [p, data] of fsCache.entries()) {
-            if (!fsWrites.has(p)) {
-              // TODO: wait for async write?
-              originalWriteFile.call(this.compiler.outputFileSystem, p, data, () => {})
-            }
+          // Cache all file write operations throughout compilation
+          const originalWriteFile = compiler.outputFileSystem.writeFile
+          compiler.outputFileSystem.writeFile = function workerWriteFile(p, data, cb) {
+            fsCache.set(p, data)
+            fsWrites.add(p)
+            return originalWriteFile.apply(this, arguments)
           }
 
-          // Clear the writes-done for the next compilation.
-          fsWrites.clear()
-        })
+          // Ensure all past write operations are rewritten.
+          compiler.hooks.afterEmit.tap('rules_webpack', () => {
+            for (const [p, data] of fsCache.entries()) {
+              if (!fsWrites.has(p)) {
+                // TODO: wait for async write?
+                originalWriteFile.call(compiler.outputFileSystem, p, data, () => {})
+              }
+            }
 
-        // TODO: clear entries when no longer outputted by webpack
+            // Clear the writes-done for the next compilation.
+            fsWrites.clear()
+          })
+
+          // TODO: clear entries when no longer outputted by webpack
+        }
       }
     }
   }
@@ -170,25 +179,32 @@ async function emit(request) {
 
   worker.setOutput(request.output)
 
-  if (previousInputs) {
+  if (previousInputs && worker.compiler) {
+    const compilers = worker.getCompilers()
     const changes = new Set()
     const removals = new Set()
     for (const input of Object.keys(previousInputs)) {
       const absolutePath = path.join(execRoot, input)
       if (!inputs[input]) {
-        worker.compiler.inputFileSystem.purge(absolutePath)
+        for (const compiler of compilers) {
+          compiler.inputFileSystem.purge(absolutePath)
+        }
         removals.add(absolutePath)
       }
     }
     for (const [input, digest] of Object.entries(inputs)) {
       const absolutePath = path.join(execRoot, input)
       if (previousInputs[input] != digest) {
-        worker.compiler.inputFileSystem.purge(absolutePath)
+        for (const compiler of compilers) {
+          compiler.inputFileSystem.purge(absolutePath)
+        }
         changes.add(absolutePath)
       }
     }
-    worker.compiler.modifiedFiles = changes
-    worker.compiler.removedFiles = removals
+    for (const compiler of compilers) {
+      compiler.modifiedFiles = changes
+      compiler.removedFiles = removals
+    }
     let hasConfigChanges = false
     for (const config of worker.options.config) {
       const configPath = path.join(bazelBin, config)
@@ -208,28 +224,30 @@ async function emit(request) {
   }
 
   if (worker.compiler) {
-    // Webpack5: ensure the 'idle' flag is set to false before reading records
-    if (worker.compiler.idle) {
+    for (const compiler of worker.getCompilers()) {
+      // Webpack5: ensure the 'idle' flag is set to false before reading records
+      if (compiler.idle) {
+        await new Promise((resolve, reject) =>
+          compiler.cache.endIdle((err) => {
+            if (err) {
+              return reject(err)
+            }
+            compiler.idle = false
+            resolve()
+          })
+        )
+      }
       await new Promise((resolve, reject) =>
-        worker.compiler.cache.endIdle((err) => {
+        compiler.readRecords((err) => {
           if (err) {
             return reject(err)
           }
-          worker.compiler.idle = false
           resolve()
         })
       )
-    }
-    await new Promise((resolve, reject) =>
-      worker.compiler.readRecords((err) => {
-        if (err) {
-          return reject(err)
-        }
-        resolve()
-      })
-    )
 
-    worker.compiler.fsStartTime = Date.now()
+      compiler.fsStartTime = Date.now()
+    }
   }
 
   worker.previousInputs = inputs
