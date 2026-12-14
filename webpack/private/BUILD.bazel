@@ -36,6 +36,8 @@ bzl_library(
         "@bazel_lib//lib:copy_file",
         "@bazel_lib//lib:copy_to_bin",
         "@bazel_lib//lib:expand_make_vars",
+        "@bazel_lib//lib:paths",
+        "@bazel_skylib//lib:paths",
     ],
 )
 

@@ -35,18 +35,28 @@ def _desugar_entry_points(entry_points):
         result[f[0]] = name
     return result
 
+def _bin_path(file):
+    """Path to a file within the output tree (bazel-out/<cfg>/bin)."""
+    if file.short_path.startswith("../"):
+        return "external/" + file.short_path[3:]
+    return file.short_path
+
 def _relpath(ctx, file):
     """Path from the working directory to a given file object"""
     if type(file) != "File":
         fail("Expected {} to be of type File, not {}".format(file, type(file)))
-    return paths.relativize(file.short_path, ctx.attr.chdir)
+    bin_path = _bin_path(file)
+    if not ctx.attr.chdir:
+        return bin_path
+    return relative_file(bin_path, paths.join(ctx.attr.chdir, "_"))
 
 def _create_base_config_impl(ctx):
     # Desugar entrypoints
     entry_points = _desugar_entry_points(ctx.attr.entry_points).items()
     entry_mapping = {}
     for entry_point in entry_points:
-        entry_mapping[entry_point[1]] = "./%s" % _relpath(ctx, entry_point[0])
+        rel = _relpath(ctx, entry_point[0])
+        entry_mapping[entry_point[1]] = rel if rel.startswith(".") else "./%s" % rel
 
     user_config = "null"
     if ctx.attr.webpack_config:
