@@ -7,6 +7,11 @@ const {createRequire} = require('module')
 // when the user config and this file are in different repositories.
 const USER_CONFIG = null
 
+// The webpack_bundle entry_point[s] as an entry object, or null if there are
+// none. When set, it replaces the `entry` of every user config rather than
+// being merged with it (#145).
+const BAZEL_ENTRY = {"bar.js":"./bar","foo.js":"./foo"}
+
 function isWebpackCli4() {
   return new Error().stack.includes('webpack-cli@4.')
 }
@@ -57,8 +62,11 @@ function bazelDefaults(v4) {
     resolveLoader,
     ...(mode ? {mode} : {}),
     ...(devtool ? {devtool} : {}),
-    entry: {"bar.js":"./bar","foo.js":"./foo"},
   }
+}
+
+function withBazelEntry(config) {
+  return BAZEL_ENTRY === null ? config : {...config, entry: BAZEL_ENTRY}
 }
 
 // Resolves webpack-cli and webpack-merge. Since this config may have been
@@ -89,7 +97,7 @@ function getWebpackCli() {
 module.exports = async function (env, argv) {
   const v4 = isWebpackCli4()
   if (USER_CONFIG === null) {
-    return bazelDefaults(v4)
+    return withBazelEntry(bazelDefaults(v4))
   }
   const candidates = USER_CONFIG.map((p) => path.join(__dirname, p))
   const configPath =
@@ -100,6 +108,8 @@ module.exports = async function (env, argv) {
     argv,
     disableInterpret: argv?.disableInterpret,
   })
-  const configs = [].concat(options).map((config) => merge(bazelDefaults(v4), config))
+  const configs = [].concat(options).map((config) =>
+    withBazelEntry(merge(bazelDefaults(v4), config))
+  )
   return Array.isArray(options) ? configs : configs[0]
 }
