@@ -3,7 +3,7 @@
 module(
     name = "aspect_rules_webpack",
     version = "0.0.0",
-    bazel_compatibility = [">=8.0.0"],
+    bazel_compatibility = [">=8.2.0"],
     compatibility_level = 1,
 )
 
