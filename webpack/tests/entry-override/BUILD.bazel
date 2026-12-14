@@ -1,0 +1,51 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("//webpack:defs.bzl", "webpack_bundle")
+
+webpack_bundle(
+    name = "bundle",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_entry_points",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_points = {"index.js": "main"},
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_config_entry",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_multi_config",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.multi.config.js",
+)
+
+write_source_files(
+    name = "write_bundles",
+    files = {
+        "expected": ":bundle",
+        "expected_config_entry": ":bundle_config_entry",
+        "expected_entry_points": ":bundle_entry_points",
+        "expected_multi_config": ":bundle_multi_config",
+    },
+)
