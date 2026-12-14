@@ -6,6 +6,7 @@ load("@aspect_rules_js//js:providers.bzl", "JsInfo", "js_info")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_files_to_bin_actions")
 load("@bazel_lib//lib:expand_make_vars.bzl", "expand_locations", "expand_variables")
+load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(":webpack_binary.bzl", "webpack_binary")
 load(":webpack_create_configs.bzl", "webpack_create_configs")
@@ -81,11 +82,20 @@ def _outs(entry_points, output_dir):
         result[out] = out + ".js"
     return result
 
+def _bin_path(file):
+    """Path to a file within the output tree (bazel-out/<cfg>/bin)."""
+    if file.short_path.startswith("../"):
+        return "external/" + file.short_path[3:]
+    return file.short_path
+
 def _relpath(ctx, file):
     """Path from the working directory to a given file object"""
     if type(file) != "File":
         fail("Expected {} to be of type File, not {}".format(file, type(file)))
-    return paths.relativize(file.short_path, ctx.attr.chdir)
+    bin_path = _bin_path(file)
+    if not ctx.attr.chdir:
+        return bin_path
+    return relative_file(bin_path, paths.join(ctx.attr.chdir, "_"))
 
 def _impl(ctx):
     output_sources = [getattr(ctx.outputs, o) for o in dir(ctx.outputs)]
@@ -156,13 +166,15 @@ def _impl(ctx):
         executable = ctx.executable.webpack_worker_exec_cfg
         execution_requirements["supports-workers"] = str(int(ctx.attr.supports_workers))
 
-        path_to_execroot = ("/".join([".."] * len(ctx.label.package.split("/"))) if ctx.label.package else ".") + "/"
         if ctx.attr.use_execroot_entry_point:
             no_copy_bin_inputs.append(ctx.file._worker_js)
             env["JS_BINARY__ALLOW_EXECROOT_ENTRY_POINT_WITH_NO_COPY_DATA_TO_BIN"] = "1"
-            env["RULES_JS_WORKER"] = path_to_execroot + "../../../" + ctx.file._worker_js.path
+            worker_dir = paths.join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package)
+            worker_rel = relative_file(ctx.file._worker_js.path, paths.join(worker_dir, "_"))
         else:
-            env["RULES_JS_WORKER"] = path_to_execroot + ctx.file._worker_js.short_path
+            worker_dir = paths.join(ctx.label.workspace_name or ctx.workspace_name, ctx.label.package)
+            worker_rel = relative_file(to_rlocation_path(ctx, ctx.file._worker_js), paths.join(worker_dir, "_"))
+        env["RULES_JS_WORKER"] = worker_rel if worker_rel.startswith(".") else "./" + worker_rel
 
         # Set to use a multiline param-file for worker mode
         args.use_param_file("@%s", use_always = True)
