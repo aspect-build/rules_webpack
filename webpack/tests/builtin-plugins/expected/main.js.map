@@ -1,0 +1,1 @@
+{"version":3,"file":"main.js","mappings":"AAAAA,QAAAC,IAAY","sources":["webpack:///./webpack/tests/builtin-plugins/index.js"],"sourcesContent":["console.log(BUILT_WITH)\n"],"names":["console","log"],"sourceRoot":""}

@@ -1,0 +1,51 @@
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("//webpack:defs.bzl", "webpack_bundle")
+
+webpack_bundle(
+    name = "bundle",
+    entry_points = {"index.js": "main"},
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+write_source_files(
+    name = "write_bundle",
+    files = {"expected": ":bundle"},
+)
+
+webpack_bundle(
+    name = "bundle_worker",
+    entry_points = {"index.js": "main"},
+    node_modules = "//:node_modules",
+    output_dir = True,
+    supports_workers = True,
+    webpack_config = ":webpack.config.js",
+)
+
+diff_test(
+    name = "worker_matches",
+    file1 = ":bundle",
+    file2 = ":bundle_worker",
+)
+
+webpack_bundle(
+    name = "bundle_no_execroot_entry_point",
+    entry_points = {"index.js": "main"},
+    node_modules = "//:node_modules",
+    output_dir = True,
+    tags = ["manual"],
+    use_execroot_entry_point = False,
+    webpack_config = ":webpack.config.js",
+)
+
+diff_test(
+    name = "no_execroot_entry_point_matches",
+    file1 = ":bundle",
+    file2 = ":bundle_no_execroot_entry_point",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
