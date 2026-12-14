@@ -1,6 +1,6 @@
 """webpack_create_configs rule"""
 
-load("@bazel_lib//lib:paths.bzl", "relative_file")
+load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 
 _config_attrs = {
@@ -72,9 +72,13 @@ def _create_base_config_impl(ctx):
                 [f.short_path for f in configs],
             ))
 
-        # The generated config loads the user config by a path relative to itself. This holds both in the
-        # output tree and in runfiles as long as the user config is in the main repository.
-        user_config = json.encode(relative_file(configs[0].short_path, ctx.outputs.config_out.short_path))
+        # The generated config loads the user config by a path relative to itself. Webpack may load it
+        # from the output tree (external/<repo>/...) or from runfiles (<repo>/...), so pass both.
+        candidates = [
+            relative_file(_bin_path(configs[0]), _bin_path(ctx.outputs.config_out)),
+            relative_file(to_rlocation_path(ctx, configs[0]), to_rlocation_path(ctx, ctx.outputs.config_out)),
+        ]
+        user_config = json.encode([c for i, c in enumerate(candidates) if c not in candidates[:i]])
 
     ctx.actions.expand_template(
         template = ctx.file._webpack_config_template,

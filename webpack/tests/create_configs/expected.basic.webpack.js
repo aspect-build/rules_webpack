@@ -1,8 +1,10 @@
+const fs = require('fs')
 const path = require('path')
 const {createRequire} = require('module')
 
-// Path to the user-supplied webpack config, relative to this file, or null if
-// there is none.
+// Candidate paths to the user-supplied webpack config, relative to this file
+// (output tree first, then runfiles), or null if there is none. They differ
+// when the user config and this file are in different repositories.
 const USER_CONFIG = null
 
 function isWebpackCli4() {
@@ -88,7 +90,9 @@ module.exports = async function (env, argv) {
   if (USER_CONFIG === null) {
     return bazelDefaults(v4)
   }
-  const configPath = path.join(__dirname, USER_CONFIG)
+  const candidates = USER_CONFIG.map((p) => path.join(__dirname, p))
+  const configPath =
+    candidates.find((p) => fs.existsSync(p)) || candidates[0]
   const {WebpackCLI, merge} = getWebpackCli()
   const {options} = await new WebpackCLI().loadConfig({
     config: [configPath],
