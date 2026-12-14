@@ -70,6 +70,27 @@ diff_test(
     file2 = ":bundle_default_export",
 )
 
+webpack_bundle(
+    name = "bundle_worker",
+    srcs = [
+        "a.js",
+        "b.js",
+        "dep-a.js",
+        "dep-b.js",
+    ],
+    chdir = package_name(),
+    node_modules = "//:node_modules",
+    output_dir = True,
+    supports_workers = True,
+    webpack_config = ":webpack.config.js",
+)
+
+diff_test(
+    name = "worker_matches",
+    file1 = ":bundle",
+    file2 = ":bundle_worker",
+)
+
 write_source_files(
     name = "write_bundles",
     files = {
