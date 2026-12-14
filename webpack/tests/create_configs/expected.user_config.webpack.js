@@ -81,6 +81,37 @@ function getWebpackCli() {
   return webpackCli
 }
 
+function validateConfig(configs, configPath, isArray, configName) {
+  const displayPath = path.relative(process.cwd(), configPath) || configPath
+  const selectedNames = Array.isArray(configName)
+    ? configName
+    : configName
+      ? [configName]
+      : null
+  for (let i = 0; i < configs.length; i++) {
+    const config = configs[i]
+    if (selectedNames && !selectedNames.includes(config?.name)) {
+      continue
+    }
+    for (const field of ['resolve', 'resolveLoader']) {
+      if (config?.[field]?.symlinks === false) {
+        const location = isArray
+          ? config.name
+            ? ` in config "${config.name}"`
+            : ` in config[${i}]`
+          : ''
+        throw new Error(
+          `Invalid webpack configuration (${displayPath})${location}: ` +
+            `${field}.symlinks is set to false. ` +
+            `rules_webpack requires symlink resolution (${field}.symlinks: true, the webpack default) ` +
+            `to resolve third-party dependencies in the rules_js node_modules tree. ` +
+            `Remove \`${field}.symlinks: false\` or set \`${field}.symlinks: true\`.`
+        )
+      }
+    }
+  }
+}
+
 // Loads the user config with webpack-cli, the same way it loads a `--config`
 // file (resolving functions, promises, ESM, `extends`, etc.), and merges the
 // Bazel defaults into each of its configs, so that multi-compiler configs
@@ -99,6 +130,8 @@ module.exports = async function (env, argv) {
     argv,
     disableInterpret: argv?.disableInterpret,
   })
-  const configs = [].concat(options).map((config) => merge(bazelDefaults(v4), config))
+  const rawConfigs = [].concat(options)
+  validateConfig(rawConfigs, configPath, Array.isArray(options), argv?.configName)
+  const configs = rawConfigs.map((config) => merge(bazelDefaults(v4), config))
   return Array.isArray(options) ? configs : configs[0]
 }
