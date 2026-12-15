@@ -53,7 +53,6 @@ jobs:
                 - { path: "e2e/smoke", slug: "e2e-smoke" }
                 - { path: "e2e/worker", slug: "e2e-worker" }
                 bazel:
-                - { id: "bazel-7", version: "7.x", flags: "--bazel-flag=--test_tag_filters=-skip-on-bazel7", test_sh_flags: "" }
                 - { id: "bazel-8", version: "8.x", flags: "--bazel-flag=--test_tag_filters=-skip-on-bazel8", test_sh_flags: "" }
                 - { id: "bazel-9", version: "9.x", flags: "--bazel-flag=--test_tag_filters=-skip-on-bazel9", test_sh_flags: "" }
                 - { id: "bazel-9-no-execroot", version: "9.x", flags: "--bazel-flag=--test_tag_filters=-skip-on-bazel9 --bazel-flag=--@aspect_rules_js//js:use_execroot_entry_point=False", test_sh_flags: "--@aspect_rules_js//js:use_execroot_entry_point=False" }
@@ -69,7 +68,7 @@ jobs:
               run: aspect test --task:name=test-${{ matrix.workspace.slug }}-${{ matrix.bazel.id }} ${{ matrix.bazel.flags }} -- //...
             # test.sh shares the output base of the aspect test run above, whose remote
             # cache hits were never downloaded. It needs the same remote cache to fetch
-            # them, or Bazel 7 fails with "Missing digest"; ~/.aspect/bazelrc supplies it.
+            # them, or Bazel fails with "Missing digest"; ~/.aspect/bazelrc supplies it.
             - name: Optional ./test.sh
               working-directory: ${{ matrix.workspace.path }}
               run: |
