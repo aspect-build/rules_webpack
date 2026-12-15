@@ -1,1 +1,4 @@
-module.exports = {}
+module.exports = {
+  mode: 'development',
+  target: 'node',
+}
