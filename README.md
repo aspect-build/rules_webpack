@@ -15,6 +15,44 @@ _Need help?_ This ruleset has support provided by https://aspect.build/services.
 - [webpack](https://github.com/aspect-build/rules_webpack/blob/main/docs/rules.md#webpack_bundle)
 - [webpack-devserver](https://github.com/aspect-build/rules_webpack/blob/main/docs/rules.md#webpack_devserver)
 
+## Calling the macros from a symbolic macro
+
+`webpack_bundle` and `webpack_devserver` can be called from a
+[symbolic macro](https://bazel.build/extend/macros#symbolic_macros) of your own:
+
+```starlark
+def _app_bundle_impl(name, visibility, entry_point, node_modules, srcs, supports_workers):
+    webpack_bundle(
+        name = name,
+        entry_point = entry_point,
+        node_modules = node_modules,
+        srcs = srcs,
+        supports_workers = supports_workers,
+        visibility = visibility,
+    )
+
+app_bundle = macro(
+    implementation = _app_bundle_impl,
+    attrs = {
+        "entry_point": attr.label(allow_files = True, configurable = False),
+        "node_modules": attr.label(configurable = False),
+        "srcs": attr.label_list(allow_files = True),
+        "supports_workers": attr.bool(default = False, configurable = False),
+    },
+)
+```
+
+A symbolic macro wraps a configurable attribute in a `select`, which these macros cannot read
+where they derive their targets and arguments. Declare with `configurable = False` the attributes
+that the documentation of each macro lists; the macro fails with a message naming the attribute
+otherwise. The other attributes, such as `srcs` and `data`, may stay configurable. Pass the
+macro's `visibility` on to the target: without an explicit `visibility`, a target created inside a
+symbolic macro is only visible within its package.
+
+Output files follow the naming rules as well. Inside a symbolic macro named `app`, the bundle names
+given to `entry_points` have to start with `app` (`{"index.js": "app_main"}`), or you set
+`output_dir = True` and name them as you like.
+
 ## Installation
 
 Add to your `MODULE.bazel`:

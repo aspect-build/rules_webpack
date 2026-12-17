@@ -18,6 +18,13 @@ webpack_bundle(<a href="#webpack_bundle-name">name</a>, <a href="#webpack_bundle
 
 Runs the webpack-cli under bazel
 
+To call this macro from a symbolic macro, declare the attributes that you pass to it with
+`configurable = False`: `entry_point`, `entry_points`, `node_modules`, `output_dir`,
+`supports_workers`, `use_execroot_entry_point` and `webpack_config`. Wrapped in a `select`, they
+cannot be read to derive the targets and arguments, so the macro fails naming the attribute.
+The other arguments may stay configurable.
+
+
 **PARAMETERS**
 
 
@@ -33,7 +40,7 @@ Runs the webpack-cli under bazel
 | <a id="webpack_bundle-env"></a>env |  Environment variables of the action.<br><br>Subject to `$(location)` and make variable expansion.   |  `{}` |
 | <a id="webpack_bundle-output_dir"></a>output_dir |  If True, webpack produces an output directory containing all output files.   |  `False` |
 | <a id="webpack_bundle-entry_point"></a>entry_point |  The point where to start the application bundling process.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.   |  `None` |
-| <a id="webpack_bundle-entry_points"></a>entry_points |  The map of entry points to bundle names.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.   |  `{}` |
+| <a id="webpack_bundle-entry_points"></a>entry_points |  The map of entry points to bundle names.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.<br><br>Each bundle name becomes an output file `<bundle name>.js`. Inside a symbolic macro, output files follow the naming rules too: prefix the bundle names with the macro's name, or set `output_dir`.   |  `{}` |
 | <a id="webpack_bundle-webpack_config"></a>webpack_config |  Webpack configuration file.<br><br>It may export a config object, a function `(env, argv)` returning one, a promise, or an array of these for a multi-compiler build. The Bazel defaults from the generated base config are merged into each config with [webpack-merge](https://github.com/survivejs/webpack-merge): values set in `webpack_config` take precedence, except that arrays (such as `resolveLoader.modules`) are concatenated with the defaults first.<br><br>See https://webpack.js.org/configuration/   |  `None` |
 | <a id="webpack_bundle-configure_mode"></a>configure_mode |  Configure `mode` in the generated base webpack config.<br><br>`mode` is set to `production` if the Bazel compilation mode is `opt` otherwise it is set to `development`.<br><br>The configured value will be overridden if it is set in a supplied `webpack_config`.<br><br>See https://bazel.build/docs/user-manual#compilation-mode for more info on how to configure the compilation mode.   |  `True` |
 | <a id="webpack_bundle-configure_devtool"></a>configure_devtool |  Configure `devtool` in the generated base webpack config.<br><br>`devtool` is set to `eval` if the Bazel compilation mode is `fastbuild`, `eval-source-map` if the Bazel compilation mode is `dbg`, otherwise it is left unset.<br><br>The configured value will be overridden if it is set in a supplied `webpack_config`.<br><br>See https://bazel.build/docs/user-manual#compilation-mode for more info on how to configure the compilation mode.   |  `True` |
@@ -58,6 +65,12 @@ Runs the webpack devserver.
 This is a macro that uses
 [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md)
 under the hood.
+
+To call this macro from a symbolic macro, declare the attributes that you pass to it with
+`configurable = False`: `chdir`, `configure_devtool`, `configure_mode`, `entry_point`,
+`entry_points`, `env`, `mode`, `node_modules` and `webpack_config`. Wrapped in a `select`, they
+cannot be read to derive the targets and arguments, so the macro fails naming the attribute.
+The other arguments may stay configurable.
 
 When using ibazel, the devserver will automatically reload when the source files change. Note that
 ibazel does not work when using bazel `alias` targets, see https://github.com/bazelbuild/bazel-watcher/issues/100.
