@@ -1,0 +1,78 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
+load("//webpack:defs.bzl", "webpack_bundle")
+load("//webpack/private:webpack_binary.bzl", "webpack_binary")
+load("//webpack/private:webpack_create_configs.bzl", "webpack_create_configs")
+
+webpack_bundle(
+    name = "bundle_symlinks_true",
+    srcs = [
+        "//webpack/tests:node_modules/sass",
+    ],
+    chdir = package_name(),
+    entry_point = "index_transitive.js",
+    node_modules = "//:node_modules",
+    webpack_config = ":webpack.config.symlinks_true.js",
+)
+
+webpack_bundle(
+    name = "bundle_symlinks_omitted",
+    srcs = [
+        "//webpack/tests:node_modules/sass",
+    ],
+    chdir = package_name(),
+    entry_point = "index_transitive.js",
+    node_modules = "//:node_modules",
+    webpack_config = ":webpack.config.symlinks_omitted.js",
+)
+
+diff_test(
+    name = "symlinks_true_matches_omitted",
+    file1 = "bundle_symlinks_true.js",
+    file2 = "bundle_symlinks_omitted.js",
+)
+
+webpack_binary(
+    name = "webpack",
+    additional_packages = ["webpack-cli"],
+    node_modules = "//:node_modules",
+)
+
+_CASES = [
+    ("symlinks_false", "webpack.config.symlinks_false.js", "index.js"),
+    ("loader_false", "webpack.config.loader_false.js", "index.js"),
+    ("loader_by_dependency_false", "webpack.config.loader_by_dependency_false.js", "index.js"),
+    ("fn_false", "webpack.config.fn_false.js", "index.js"),
+    ("async_fn_false", "webpack.config.async_fn_false.js", "index.js"),
+    ("multi_false", "webpack.config.multi_false.js", None),
+    ("multi_unnamed_false", "webpack.config.multi_unnamed_false.js", None),
+    ("extends_false", "webpack.config.extends_false.js", "index.js"),
+    ("transitive_false", "webpack.config.transitive_false.js", "index_transitive.js"),
+    ("by_dependency_false", "webpack.config.by_dependency_false.js", "index_transitive.js"),
+]
+
+_GENERATED_CONFIGS = [
+    webpack_create_configs(
+        name = name,
+        chdir = package_name(),
+        entry_point = entry_point,
+        entry_points = {},
+        entry_points_mandatory = False,
+        webpack_config = config,
+    )
+    for name, config, entry_point in _CASES
+]
+
+js_test(
+    name = "symlinks_false_test",
+    args = ["$(rootpath :webpack)"],
+    data = [
+        "base_false.config.js",
+        "index.js",
+        "index_transitive.js",
+        ":webpack",
+        "//webpack/tests:node_modules/js-yaml",
+        "//webpack/tests:node_modules/sass",
+    ] + [f for cfg in _GENERATED_CONFIGS for f in cfg.files],
+    entry_point = "symlinks_test.cjs",
+)
