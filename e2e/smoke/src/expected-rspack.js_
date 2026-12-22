@@ -2,11 +2,11 @@
 "use strict";
 var __webpack_modules__ = ({
 44(__unused_rspack_module, __webpack_exports__, __webpack_require__) {
-eval("{__webpack_require__.r(__webpack_exports__);\n/* import */ var _module__rspack_import_0 = __webpack_require__(338);\n\n\nconsole.log(_module__rspack_import_0.version)\n\n\n//# sourceURL=webpack:///./src/index.js?76d4\n}");
+eval("{__webpack_require__.r(__webpack_exports__);\n/* import */ var _module__rspack_import_0 = __webpack_require__(338);\n\n\nconsole.log(_module__rspack_import_0.version)\n\n\n//# sourceURL=webpack:///./src/index.js?\n}");
 
 },
 338(__unused_rspack_module, __webpack_exports__, __webpack_require__) {
-eval("{__webpack_require__.r(__webpack_exports__);\n__webpack_require__.d(__webpack_exports__, {\n  version: () => (version)\n});\nconst version = '0.0.0'\n\n\n//# sourceURL=webpack:///./src/module.js?1935\n}");
+eval("{__webpack_require__.r(__webpack_exports__);\n__webpack_require__.d(__webpack_exports__, {\n  version: () => (version)\n});\nconst version = '0.0.0'\n\n\n//# sourceURL=webpack:///./src/module.js?\n}");
 
 },
 

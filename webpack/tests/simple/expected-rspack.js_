@@ -2,11 +2,11 @@
 "use strict";
 var __webpack_modules__ = ({
 978(__unused_rspack_module, __webpack_exports__, __webpack_require__) {
-eval("{__webpack_require__.r(__webpack_exports__);\n/* import */ var _module__rspack_import_0 = __webpack_require__(708);\n\n\nconsole.log(_module__rspack_import_0.c)\n\n\n//# sourceURL=webpack:///./webpack/tests/simple/index.js?1575\n}");
+eval("{__webpack_require__.r(__webpack_exports__);\n/* import */ var _module__rspack_import_0 = __webpack_require__(708);\n\n\nconsole.log(_module__rspack_import_0.c)\n\n\n//# sourceURL=webpack:///./webpack/tests/simple/index.js?\n}");
 
 },
 708(__unused_rspack_module, __webpack_exports__, __webpack_require__) {
-eval("{__webpack_require__.r(__webpack_exports__);\n__webpack_require__.d(__webpack_exports__, {\n  c: () => (c)\n});\nconst c = 'hmm'\n\n\n//# sourceURL=webpack:///./webpack/tests/simple/module.js?fdee\n}");
+eval("{__webpack_require__.r(__webpack_exports__);\n__webpack_require__.d(__webpack_exports__, {\n  c: () => (c)\n});\nconst c = 'hmm'\n\n\n//# sourceURL=webpack:///./webpack/tests/simple/module.js?\n}");
 
 },
 

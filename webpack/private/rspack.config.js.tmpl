@@ -17,8 +17,12 @@ function bazelDefaults() {
 
   // The default unique name looks into package.json, which is always present
   // in a non-sandboxed environment and makes the output non-hermetic.
+  // rspack's default module filename template for eval and source maps ends
+  // in ?[hash], a hash of the absolute module path, which changes with the
+  // sandbox directory. Use webpack's default instead.
   const output = {
     uniqueName: process.env.BAZEL_WORKSPACE,
+    devtoolModuleFilenameTemplate: 'webpack://[namespace]/[resource-path]?[loaders]',
   }
 
   // When use_execroot_entry_point is False, the config files and their
