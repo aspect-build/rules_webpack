@@ -33,7 +33,15 @@ function bazelDefaults() {
   const mode = process.env.WEBPACK_MODE
   const devtool = process.env.WEBPACK_DEVTOOL
 
+  // rspack reads and resolves files in native code, which does not go through
+  // the rules_js fs patches, so it follows sandbox symlinks out to the
+  // execroot: source paths in eval and source map output then depend on the
+  // platform and on the spawn strategy. Read every file through Node's input
+  // file system instead, which the patches cover.
+  const experiments = {useInputFileSystem: [/.*/]}
+
   return {
+    experiments,
     infrastructureLogging: {level: 'error'},
     optimization,
     output,
