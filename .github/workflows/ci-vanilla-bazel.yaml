@@ -11,6 +11,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  id-token: write
+
 jobs:
   semantic-pull-request:
     if: github.event_name == 'pull_request'
@@ -42,12 +45,21 @@ jobs:
           disk-cache: ${{ matrix.os }}-smoke
           repository-cache: true
 
+      # The aspect CLI does not support Windows, so there is no ~/.aspect/bazelrc
+      # there and the Windows build stays off Aspect Cloud.
+      - uses: aspect-build/setup-aspect@ebca96eb49ef58c00d4226de8bd3a0813507dd87 # v2026.38.3
+        if: matrix.os != 'windows-latest'
+        with:
+          aspect-api-token: ${{ secrets.ASPECT_CLOUD_API_TOKEN }}
+          disk-cache: false
+          repository-cache: false
+
       - name: bazel test //...
         shell: bash
         run: |
           bazel test \
-            --test_tag_filters=-skip-on-bazel7 \
-            --build_tag_filters=-skip-on-bazel7 \
+            --test_tag_filters=-skip-on-bazel8 \
+            --build_tag_filters=-skip-on-bazel8 \
             //...
 
   # Provides a stable job name for branch protection rules, gating on all matrix jobs above.

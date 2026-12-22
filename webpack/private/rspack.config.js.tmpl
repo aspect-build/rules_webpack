@@ -1,0 +1,151 @@
+const fs = require('fs')
+const path = require('path')
+const {createRequire} = require('module')
+const {pathToFileURL} = require('url')
+
+// Candidate paths to the user-supplied config, relative to this file (output
+// tree first, then runfiles), or null if there is none. They differ when the
+// user config and this file are in different repositories.
+const USER_CONFIG = {{USER_CONFIG}}
+
+function bazelDefaults() {
+  // Deterministic file hashes and module ids, for remote caching.
+  const optimization = {
+    moduleIds: 'deterministic',
+    chunkIds: 'deterministic',
+  }
+
+  // The default unique name looks into package.json, which is always present
+  // in a non-sandboxed environment and makes the output non-hermetic.
+  const output = {
+    uniqueName: process.env.BAZEL_WORKSPACE,
+  }
+
+  // When use_execroot_entry_point is False, the config files and their
+  // dependencies live in the runfiles directory, so resolve loaders from there
+  // too.
+  const resolveLoader = {
+    modules: [path.join(__dirname, 'node_modules'), 'node_modules'],
+  }
+
+  // Set by the Bazel rule at action execution time so that the target
+  // platform's compilation mode is reflected.
+  const mode = process.env.WEBPACK_MODE
+  const devtool = process.env.WEBPACK_DEVTOOL
+
+  return {
+    infrastructureLogging: {level: 'error'},
+    optimization,
+    output,
+    resolveLoader,
+    ...(mode ? {mode} : {}),
+    ...(devtool ? {devtool} : {}),{{ENTRIES}}
+  }
+}
+
+// The rspack CLI may load this config from a temporary copy, so resolve from
+// the program's entry point, then from this file.
+function requireFromProgram(request) {
+  const bases = [process.argv[1], __filename].filter(Boolean)
+  for (const base of bases) {
+    try {
+      return createRequire(base).resolve(request)
+    } catch (e) {
+      if (e.code !== 'MODULE_NOT_FOUND') {
+        throw e
+      }
+    }
+  }
+  return null
+}
+
+async function loadUserConfig(configPath, env, options) {
+  const cliPath = requireFromProgram('@rspack/cli')
+  if (!cliPath) {
+    throw new Error('rules_webpack: cannot find @rspack/cli from the rspack program')
+  }
+  const {RspackCLI} = await import(pathToFileURL(cliPath).href)
+  const {config} = await new RspackCLI().loadConfig({
+    ...options,
+    env: options?.env ?? env,
+    config: configPath,
+  })
+  return config
+}
+
+function loadMerge() {
+  const mergePath = requireFromProgram('webpack-merge')
+  if (!mergePath) {
+    throw new Error(
+      'rules_webpack: bundler = "rspack" with a webpack_config merges the Bazel defaults ' +
+        'into it with webpack-merge, which is not in node_modules. Add webpack-merge to ' +
+        'the devDependencies of the package that provides node_modules.'
+    )
+  }
+  return require(mergePath).merge
+}
+
+function warnSymlinksFalse(configs, configPath, isArray) {
+  const displayPath = path.relative(process.cwd(), configPath) || configPath
+  for (let i = 0; i < configs.length; i++) {
+    const config = configs[i]
+    const location = isArray
+      ? config?.name
+        ? ` in config "${config.name}"`
+        : ` in config[${i}]`
+      : ''
+    for (const field of ['resolve', 'resolveLoader']) {
+      const resolveCfg = config?.[field]
+      if (!resolveCfg || typeof resolveCfg !== 'object') {
+        continue
+      }
+      const disabledPaths = []
+      if (resolveCfg.symlinks === false) {
+        disabledPaths.push(`${field}.symlinks`)
+      }
+      if (
+        resolveCfg.byDependency &&
+        typeof resolveCfg.byDependency === 'object'
+      ) {
+        for (const [depType, depCfg] of Object.entries(
+          resolveCfg.byDependency
+        )) {
+          if (
+            depCfg &&
+            typeof depCfg === 'object' &&
+            depCfg.symlinks === false
+          ) {
+            disabledPaths.push(`${field}.byDependency.${depType}.symlinks`)
+          }
+        }
+      }
+      for (const propPath of disabledPaths) {
+        console.warn(
+          `Warning: rspack configuration (${displayPath})${location} sets ${propPath} to false. ` +
+            `rules_webpack requires symlink resolution (${field}.symlinks: true, the default) ` +
+            `to resolve transitive dependencies in the rules_js node_modules tree. ` +
+            `If module resolution fails, remove \`${propPath}: false\` or set it to \`true\`.`
+        )
+      }
+    }
+  }
+}
+
+// Loads the user config with the rspack CLI, the same way it loads a
+// `--config` file (functions, promises, ESM, `extends`, etc.), and merges the
+// Bazel defaults into each of its configs, so that multi-compiler configs
+// (arrays) keep their configs separate.
+module.exports = async function (env, options) {
+  if (USER_CONFIG === null) {
+    return bazelDefaults()
+  }
+  const candidates = USER_CONFIG.map((p) => path.join(__dirname, p))
+  const configPath =
+    candidates.find((p) => fs.existsSync(p)) || candidates[0]
+  const merge = loadMerge()
+  const loaded = await loadUserConfig(configPath, env, options)
+  const rawConfigs = [].concat(loaded)
+  warnSymlinksFalse(rawConfigs, configPath, Array.isArray(loaded))
+  const configs = rawConfigs.map((config) => merge(bazelDefaults(), config))
+  return Array.isArray(loaded) ? configs : configs[0]
+}

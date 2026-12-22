@@ -33,13 +33,11 @@ def webpack_devserver(
         name: A unique name for this target.
 
         node_modules: Label pointing to the linked node_modules target where
-            the bundler is linked, e.g. `//:node_modules`.
+            webpack is linked, e.g. `//:node_modules`.
 
-            For webpack, the following packages must be linked:
+            The following packages must be linked into the node_modules supplied:
+
                 webpack, webpack-cli, webpack-dev-server
-
-            For rspack, the following packages must be linked:
-                @rspack/core, @rspack/cli, @rspack/dev-server
 
         entry_point: The point where to start the application bundling process.
 
@@ -54,6 +52,12 @@ def webpack_devserver(
             Only one of `entry_point` to `entry_points` must be specified.
 
         webpack_config: Webpack configuration file. See https://webpack.js.org/configuration/.
+
+            It may export a config object, a function `(env, argv)` returning one, a promise, or an array of
+            these for a multi-compiler build. The Bazel defaults from the generated base config are merged into
+            each config with [webpack-merge](https://github.com/survivejs/webpack-merge): values set in
+            `webpack_config` take precedence, except that arrays (such as `resolveLoader.modules`) are concatenated
+            with the defaults first.
 
         configure_mode: Configure mode by passing the `--mode` flag.
 
@@ -97,7 +101,10 @@ def webpack_devserver(
 
         mode: The mode to set in the generated base config.
 
-        bundler: The bundler to use. Either "webpack" (default) or "rspack".
+        bundler: The bundler to run, `"webpack"` (default) or `"rspack"`.
+
+            With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli (which brings
+            @rspack/dev-server), and webpack-merge if `webpack_config` is set. See `webpack_bundle`.
 
         **kwargs: Additional arguments. See [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md).
     """
@@ -105,9 +112,8 @@ def webpack_devserver(
         fail("command attribute is invalid in webpack_devserver. Use js_run_devserver directly instead.")
     if kwargs.pop("tool", None):
         fail("tool attribute is invalid in webpack_devserver. Use js_run_devserver directly instead.")
-
     if bundler not in ["webpack", "rspack"]:
-        fail("bundler must be either 'webpack' or 'rspack', got: {}".format(bundler))
+        fail("bundler must be \"webpack\" or \"rspack\", got: {}".format(bundler))
 
     unwind_chdir_prefix = ""
     if chdir:
@@ -120,20 +126,10 @@ def webpack_devserver(
         webpack_config = webpack_config,
         chdir = chdir,
         entry_points_mandatory = False,  # devserver rule doesn't have outputs so entry points are not needed to predict output files
+        bundler = bundler,
     )
 
-    # Rspack doesn't support --merge, so use only the user's config when provided.
-    configs_to_use = webpack_configs
-    if bundler == "rspack" and len(webpack_configs) > 1:
-        configs_to_use = [webpack_configs[1]]
-
-    config_args = []
-    for config in configs_to_use:
-        config_args.append("--config")
-        config_args.append("{}$(rootpath {})".format(unwind_chdir_prefix, config))
-
-    if len(configs_to_use) > 1:
-        config_args.append("--merge")
+    config_args = ["--config", "{}$(rootpath {})".format(unwind_chdir_prefix, webpack_configs.config)]
 
     webpack_binary_target = "_{}_webpack_binary".format(name)
 
@@ -141,7 +137,7 @@ def webpack_devserver(
         rspack_binary(
             name = webpack_binary_target,
             node_modules = node_modules,
-            additional_packages = ["@rspack/cli"],
+            additional_packages = ["@rspack/cli"] + (["webpack-merge"] if webpack_config else []),
         )
     else:
         webpack_binary(
@@ -155,8 +151,8 @@ def webpack_devserver(
         updated_env["WEBPACK_MODE"] = mode
 
     final_env = select({
-        "//webpack/private:compilation_mode_dbg": updated_env | {"WEBPACK_DEVTOOL": "eval-source-map"},
-        "//webpack/private:compilation_mode_opt": updated_env,
+        Label("//webpack/private:compilation_mode_dbg"): updated_env | {"WEBPACK_DEVTOOL": "eval-source-map"},
+        Label("//webpack/private:compilation_mode_opt"): updated_env,
         "//conditions:default": updated_env | {"WEBPACK_DEVTOOL": "eval"},
     }) if configure_devtool else updated_env
 
@@ -164,7 +160,7 @@ def webpack_devserver(
         name = name,
         tool = webpack_binary_target,
         args = ["serve"] + config_args + (["--mode", mode] if configure_mode else []) + args,
-        data = data + webpack_configs + ([entry_point] if entry_point else []) + entry_points.keys(),
+        data = data + webpack_configs.files + ([entry_point] if entry_point else []) + entry_points.keys(),
         chdir = chdir,
         env = final_env,
         **kwargs

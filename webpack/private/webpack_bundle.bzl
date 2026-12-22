@@ -1,11 +1,12 @@
 """Webpack bundle producing rule definition."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
+load("@aspect_rules_js//js:libs.bzl", "js_binary_lib", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo", "js_info")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_files_to_bin_actions")
 load("@bazel_lib//lib:expand_make_vars.bzl", "expand_locations", "expand_variables")
+load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load(":rspack_binary.bzl", "rspack_binary")
 load(":webpack_binary.bzl", "webpack_binary")
@@ -33,10 +34,6 @@ _attrs = {
         allow_files = True,
     ),
     "supports_workers": attr.bool(),
-    "bundler": attr.string(
-        default = "webpack",
-        doc = "Internal use only - the bundler type being used",
-    ),
     "webpack_exec_cfg": attr.label(
         executable = True,
         cfg = "exec",
@@ -55,9 +52,13 @@ _attrs = {
         executable = True,
         cfg = "target",
     ),
+    "webpack_config_entry": attr.label(
+        allow_single_file = True,
+        doc = "Internal use only: the generated config passed to webpack, which loads the user's config, if any",
+    ),
     "webpack_configs": attr.label_list(
         allow_files = True,
-        doc = "Internal use only",
+        doc = "Internal use only: all config files needed by webpack",
         providers = [JsInfo],
     ),
     "use_execroot_entry_point": attr.bool(
@@ -86,11 +87,20 @@ def _outs(entry_points, output_dir):
         result[out] = out + ".js"
     return result
 
+def _bin_path(file):
+    """Path to a file within the output tree (bazel-out/<cfg>/bin)."""
+    if file.short_path.startswith("../"):
+        return "external/" + file.short_path[3:]
+    return file.short_path
+
 def _relpath(ctx, file):
     """Path from the working directory to a given file object"""
     if type(file) != "File":
         fail("Expected {} to be of type File, not {}".format(file, type(file)))
-    return paths.relativize(file.short_path, ctx.attr.chdir)
+    bin_path = _bin_path(file)
+    if not ctx.attr.chdir:
+        return bin_path
+    return relative_file(bin_path, paths.join(ctx.attr.chdir, "_"))
 
 def _impl(ctx):
     output_sources = [getattr(ctx.outputs, o) for o in dir(ctx.outputs)]
@@ -100,18 +110,9 @@ def _impl(ctx):
     # See CLI documentation at https://webpack.js.org/api/cli/
     args = ctx.actions.args()
 
-    # Rspack doesn't support --merge, so use only the user's config when provided.
-    configs_to_use = ctx.files.webpack_configs
-    if ctx.attr.bundler == "rspack" and len(ctx.files.webpack_configs) > 1:
-        configs_to_use = [ctx.files.webpack_configs[1]]
-
-    for config in configs_to_use:
-        args.add_all(["--config", _relpath(ctx, config)])
-        inputs.append(config)
-
-    # Webpack supports merging multiple configs
-    if len(configs_to_use) > 1 and ctx.attr.bundler == "webpack":
-        args.add("--merge")
+    if ctx.file.webpack_config_entry:
+        args.add_all(["--config", _relpath(ctx, ctx.file.webpack_config_entry)])
+    inputs.extend(ctx.files.webpack_configs)
 
     if ctx.attr.output_dir:
         output_sources = [ctx.actions.declare_directory(ctx.attr.name)]
@@ -120,19 +121,30 @@ def _impl(ctx):
         # trim suffix "bundle.js" so that webpack is given a directory to write into
         args.add_all(["--output-path", paths.dirname(_relpath(ctx, output_sources[0]))])
 
-    env = {
-        "BAZEL_BINDIR": ctx.bin_dir.path,
-    }
+    env = {}
+
+    # Read this environment variable so that tests can use it to invalidate the
+    # build action.
+    invalidate = ctx.configuration.default_shell_env.get("WEBPACK_BUNDLE_PATH_MAPPING_TEST_INVALIDATE")
+    if invalidate != None:
+        env["WEBPACK_BUNDLE_PATH_MAPPING_TEST_INVALIDATE"] = invalidate
+
     if ctx.attr.use_execroot_entry_point:
         env["JS_BINARY__USE_EXECROOT_ENTRY_POINT"] = "1"
     if ctx.attr.chdir:
         env["JS_BINARY__CHDIR"] = ctx.attr.chdir
     entry_points_srcs = ctx.attr.entry_points.keys()
+
+    # Location and Make variable expansion can reference paths that aren't path mapped, so we can
+    # only use path mapping if none of the `env` values actually expanded to something different.
+    can_path_map = True
     for (key, value) in ctx.attr.env.items():
-        env[key] = " ".join([
+        expanded = " ".join([
             expand_variables(ctx, exp, attribute_name = "env")
             for exp in expand_locations(ctx, value, entry_points_srcs + ctx.attr.srcs + ctx.attr.deps + ctx.attr.data).split(" ")
         ])
+        can_path_map = can_path_map and expanded == value
+        env[key] = expanded
 
     compilation_mode = ctx.var["COMPILATION_MODE"]
     if ctx.attr.configure_mode:
@@ -148,19 +160,23 @@ def _impl(ctx):
 
     executable = ctx.executable.webpack_exec_cfg
     execution_requirements = {}
+    if can_path_map:
+        execution_requirements["supports-path-mapping"] = "1"
 
     no_copy_bin_inputs = []
     if ctx.attr.supports_workers:
         executable = ctx.executable.webpack_worker_exec_cfg
         execution_requirements["supports-workers"] = str(int(ctx.attr.supports_workers))
 
-        path_to_execroot = ("/".join([".."] * len(ctx.label.package.split("/"))) if ctx.label.package else ".") + "/"
         if ctx.attr.use_execroot_entry_point:
             no_copy_bin_inputs.append(ctx.file._worker_js)
             env["JS_BINARY__ALLOW_EXECROOT_ENTRY_POINT_WITH_NO_COPY_DATA_TO_BIN"] = "1"
-            env["RULES_JS_WORKER"] = path_to_execroot + "../../../" + ctx.file._worker_js.path
+            worker_dir = paths.join(ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package)
+            worker_rel = relative_file(ctx.file._worker_js.path, paths.join(worker_dir, "_"))
         else:
-            env["RULES_JS_WORKER"] = path_to_execroot + ctx.file._worker_js.short_path
+            worker_dir = paths.join(ctx.label.workspace_name or ctx.workspace_name, ctx.label.package)
+            worker_rel = relative_file(to_rlocation_path(ctx, ctx.file._worker_js), paths.join(worker_dir, "_"))
+        env["RULES_JS_WORKER"] = worker_rel if worker_rel.startswith(".") else "./" + worker_rel
 
         # Set to use a multiline param-file for worker mode
         args.use_param_file("@%s", use_always = True)
@@ -196,7 +212,8 @@ def _impl(ctx):
         )],
     )
 
-    ctx.actions.run(
+    js_binary_lib.run_binary_action(
+        ctx = ctx,
         progress_message = "Running Webpack [Webpack]",
         executable = executable,
         inputs = inputs,
@@ -282,19 +299,21 @@ def webpack_bundle(
         supports_workers = False,
         bundler = "webpack",
         **kwargs):
-    """Runs webpack or rspack bundler under bazel
+    """Runs the webpack-cli, or the rspack CLI, under bazel
 
     Args:
         name: A unique name for this target.
 
         node_modules: Label pointing to the linked node_modules target where
-            the bundler is linked, e.g. `//:node_modules`.
+            webpack is linked, e.g. `//:node_modules`.
 
-            For webpack, the following packages must be linked:
+            The following packages must be linked into the node_modules supplied:
+
                 webpack, webpack-cli
 
-            For rspack, the following packages must be linked:
-                @rspack/core, @rspack/cli
+            With `bundler = "rspack"`:
+
+                @rspack/core, @rspack/cli, and webpack-merge if `webpack_config` is set
 
         srcs: Non-entry point JavaScript source files from the workspace.
 
@@ -347,6 +366,12 @@ def webpack_bundle(
 
         webpack_config: Webpack configuration file.
 
+            It may export a config object, a function `(env, argv)` returning one, a promise, or an array of
+            these for a multi-compiler build. The Bazel defaults from the generated base config are merged into
+            each config with [webpack-merge](https://github.com/survivejs/webpack-merge): values set in
+            `webpack_config` take precedence, except that arrays (such as `resolveLoader.modules`) are concatenated
+            with the defaults first.
+
             See https://webpack.js.org/configuration/
 
         configure_mode: Configure `mode` in the generated base webpack config.
@@ -386,13 +411,17 @@ def webpack_bundle(
 
             Allows you to enable the Bazel Worker strategy for this library.
 
-        bundler: The bundler to use. Either "webpack" (default) or "rspack".
+        bundler: The bundler to run, `"webpack"` (default) or `"rspack"`.
+
+            Rspack runs with the same generated config: it loads `webpack_config` with the rspack CLI and
+            merges the Bazel defaults into it with `webpack-merge`, which must then be linked into
+            `node_modules`. Tested with rspack 2.x; 1.x works too.
 
         **kwargs: Additional arguments
     """
 
     if bundler not in ["webpack", "rspack"]:
-        fail("bundler must be either 'webpack' or 'rspack', got: {}".format(bundler))
+        fail("bundler must be \"webpack\" or \"rspack\", got: {}".format(bundler))
 
     webpack_configs = webpack_create_configs(
         name = name,
@@ -401,41 +430,40 @@ def webpack_bundle(
         webpack_config = webpack_config,
         chdir = chdir,
         entry_points_mandatory = not output_dir,
+        bundler = bundler,
     )
 
     # When use_execroot_entry_point is disabled, we use Webpack configs in the
     # runfiles, which requires baking the command-line arguments into the
     # binary. Otherwise, we pass the configs to the _webpack_bundle rule and
     # let it handle them.
-    binary_args_runfiles = []
-    for config in webpack_configs:
-        binary_args_runfiles.extend(["--config", "$$RUNFILES_DIR/$(rlocationpath %s)" % config])
-    if len(webpack_configs) > 1:
-        binary_args_runfiles.append("--merge")
+    binary_args_runfiles = ["--config", "$$RUNFILES_DIR/$(rlocationpath %s)" % webpack_configs.config]
 
-    _flag = "@aspect_rules_js//js:_use_execroot_entry_point_true"
+    _flag = Label("@aspect_rules_js//js:_use_execroot_entry_point_true")
 
     if use_execroot_entry_point == None:
         binary_args = select({_flag: [], "//conditions:default": binary_args_runfiles})
-        configs_for_webpack_bundle_rule = select({_flag: webpack_configs, "//conditions:default": []})
+        configs_for_webpack_bundle_rule = select({_flag: webpack_configs.files, "//conditions:default": []})
+        config_entry_for_webpack_bundle_rule = select({_flag: webpack_configs.config, "//conditions:default": None})
         effective_use_execroot = select({_flag: True, "//conditions:default": False})
     elif use_execroot_entry_point:
         binary_args = []
-        configs_for_webpack_bundle_rule = webpack_configs
+        configs_for_webpack_bundle_rule = webpack_configs.files
+        config_entry_for_webpack_bundle_rule = webpack_configs.config
         effective_use_execroot = True
     else:
         binary_args = binary_args_runfiles
         configs_for_webpack_bundle_rule = []
+        config_entry_for_webpack_bundle_rule = None
         effective_use_execroot = False
 
     webpack_binary_target = "_{}_webpack_binary".format(name)
-
     if bundler == "rspack":
         rspack_binary(
             name = webpack_binary_target,
             node_modules = node_modules,
-            additional_packages = ["@rspack/cli"],
-            data = webpack_configs,
+            additional_packages = ["@rspack/cli"] + (["webpack-merge"] if webpack_config else []),
+            data = webpack_configs.files,
             fixed_args = binary_args,
         )
     else:
@@ -443,44 +471,51 @@ def webpack_bundle(
             name = webpack_binary_target,
             node_modules = node_modules,
             additional_packages = ["webpack-cli"],
-            data = webpack_configs,
+            data = webpack_configs.files,
             fixed_args = binary_args,
         )
 
     webpack_worker_binary_target = None
-    if supports_workers:
+    if supports_workers and bundler == "rspack":
         webpack_worker_binary_target = "_{}_webpack_worker_binary".format(name)
-
-        worker_entry_src = "@aspect_rules_webpack//webpack/private:rspack_worker.js" if bundler == "rspack" else "@aspect_rules_webpack//webpack/private:webpack_worker.js"
         copy_file(
             name = "_{}_copy_webpack_worker".format(name),
-            src = worker_entry_src,
+            src = Label("//webpack/private:rspack_worker.js"),
             out = "_{}_webpack_worker.js".format(name),
         )
         copy_file(
             name = "_{}_copy_bundler_worker".format(name),
-            src = "@aspect_rules_webpack//webpack/private:bundler_worker.js",
+            src = Label("//webpack/private:bundler_worker.js"),
             out = "_{}_bundler_worker.js".format(name),
         )
-
-        worker_data = []
-        if bundler == "rspack":
-            worker_data = [
+        js_binary(
+            name = webpack_worker_binary_target,
+            data = [
                 "{}/@rspack/core".format(node_modules),
                 "{}/@rspack/cli".format(node_modules),
-                "@aspect_rules_js//js/private/worker:worker.js",
-            ] + webpack_configs
-        else:
-            worker_data = [
+                "_{}_bundler_worker.js".format(name),
+                Label("@aspect_rules_js//js/private/worker:worker.js"),
+            ] + (["{}/webpack-merge".format(node_modules)] if webpack_config else []) + webpack_configs.files,
+            copy_data_to_bin = False,
+            entry_point = "_{}_webpack_worker.js".format(name),
+            fixed_args = binary_args,
+            visibility = ["//visibility:public"],
+        )
+    elif supports_workers:
+        webpack_worker_binary_target = "_{}_webpack_worker_binary".format(name)
+        copy_file(
+            name = "_{}_copy_webpack_worker".format(name),
+            src = Label("//webpack/private:webpack_worker.js"),
+            out = "_{}_webpack_worker.js".format(name),
+        )
+        js_binary(
+            name = webpack_worker_binary_target,
+            data = [
                 "{}/webpack".format(node_modules),
                 "{}/webpack-cli".format(node_modules),
                 "{}/webpack-dev-server".format(node_modules),
-                "@aspect_rules_js//js/private/worker:worker.js",
-            ] + webpack_configs
-
-        js_binary(
-            name = webpack_worker_binary_target,
-            data = worker_data + ["_{}_bundler_worker.js".format(name)],
+                Label("@aspect_rules_js//js/private/worker:worker.js"),
+            ] + webpack_configs.files,
             copy_data_to_bin = False,
             entry_point = "_{}_webpack_worker.js".format(name),
             fixed_args = binary_args,
@@ -489,7 +524,7 @@ def webpack_bundle(
 
     _webpack_bundle(
         name = name,
-        bundler = bundler,
+        webpack_config_entry = config_entry_for_webpack_bundle_rule,
         webpack_configs = configs_for_webpack_bundle_rule,
         srcs = srcs,
         args = args,
