@@ -15,7 +15,7 @@ const path = require('path')
 
 const MNEMONIC = 'Webpack'
 
-// Fixed args baked in via js_binary fixed_args (e.g. --config, --merge).
+// Fixed args baked in via js_binary fixed_args (e.g. --config).
 // In worker mode:     process.argv = [node, script, ...fixed_args, --persistent_worker]
 // In non-worker mode: process.argv = [node, script, ...fixed_args, @params_file]
 // Strip the Bazel-added trailing arg so only the bundler args remain.
@@ -25,10 +25,18 @@ const FIXED_ARGS = process.argv
 
 function createWorkerClass(CLI, isRspack) {
   class BundlerWorker extends CLI {
-    /** @type {import("webpack").Compiler | null} */
+    /** @type {import("webpack").Compiler | import("webpack").MultiCompiler | null} */
     compiler = null
     /** @type {import("@bazel/worker").Inputs | null} */
     previousInputs = null
+
+    /** @returns {import("webpack").Compiler[]} */
+    getCompilers() {
+      if (!this.compiler) {
+        return []
+      }
+      return this.compiler.compilers || [this.compiler]
+    }
 
     /** @type {{[k: string]: unknown} | null} */
     options = null
@@ -96,34 +104,41 @@ function createWorkerClass(CLI, isRspack) {
       const cb = (err, stats) => this.callback(err, stats)
       if (this.compiler) {
         this.compiler.run(cb)
-      } else {
-        console.error(options)
-        if (isRspack) {
-          // RspackCLI.createCompiler doesn't start compilation in non-watch
-          // mode — it only returns the compiler. We must call run() ourselves.
-          this.compiler = await super.createCompiler(options, extra[0])
-          this.compiler.run(cb)
-        } else {
-          this.compiler = await super.createCompiler(options, cb)
+        // The rspack CLI runs and then closes whatever compiler it gets back;
+        // returning null keeps it from touching the one this worker reuses.
+        return isRspack ? null : this.compiler
+      }
+      console.error(options)
+      if (isRspack) {
+        // RspackCLI.createCompiler doesn't start compilation in non-watch
+        // mode, it only returns the compiler, so run it here.
+        this.compiler = await super.createCompiler(options, extra[0])
+        if (!this.compiler) {
+          return null
         }
-        this.options = options
+        this.compiler.run(cb)
+      } else {
+        this.compiler = await super.createCompiler(options, cb)
+      }
+      this.options = options
 
-        // The output directory will be cleaned between runs, however the bundler
-        // assumes the output directory will not be modified and caches the file
-        // system state.
-        if (this.compiler._assetEmittingPreviousFiles) {
-          this.compiler.hooks.afterEmit.tap('rules_webpack', () =>
-            this.compiler._assetEmittingPreviousFiles.clear()
+      // The output directory will be cleaned between runs, however the bundler
+      // assumes the output directory will not be modified and caches the file
+      // system state.
+      for (const compiler of this.getCompilers()) {
+        if (compiler._assetEmittingPreviousFiles) {
+          compiler.hooks.afterEmit.tap('rules_webpack', () =>
+            compiler._assetEmittingPreviousFiles.clear()
           )
         } else if (!isRspack) {
           // Webpack4: patch the compiler to ensure all assets are re-written on each completion
           const fsCache = new Map()
           const fsWrites = new Set()
 
-          this.compiler.hooks.emit.tap('rules_webpack', () => fsWrites.clear())
+          compiler.hooks.emit.tap('rules_webpack', () => fsWrites.clear())
 
-          const originalWriteFile = this.compiler.outputFileSystem.writeFile
-          this.compiler.outputFileSystem.writeFile = function workerWriteFile(
+          const originalWriteFile = compiler.outputFileSystem.writeFile
+          compiler.outputFileSystem.writeFile = function workerWriteFile(
             p,
             data,
             cb
@@ -133,11 +148,11 @@ function createWorkerClass(CLI, isRspack) {
             return originalWriteFile.apply(this, arguments)
           }
 
-          this.compiler.hooks.afterEmit.tap('rules_webpack', () => {
+          compiler.hooks.afterEmit.tap('rules_webpack', () => {
             for (const [p, data] of fsCache.entries()) {
               if (!fsWrites.has(p)) {
                 originalWriteFile.call(
-                  this.compiler.outputFileSystem,
+                  compiler.outputFileSystem,
                   p,
                   data,
                   () => {}
@@ -185,27 +200,37 @@ function main(CLI, isRspack) {
 
     worker.setOutput(request.output)
 
-    if (previousInputs) {
+    if (previousInputs && worker.compiler) {
+      const compilers = worker.getCompilers()
       const changes = new Set()
       const removals = new Set()
       for (const input of Object.keys(previousInputs)) {
         const absolutePath = path.join(execRoot, input)
         if (!inputs[input]) {
-          worker.compiler.inputFileSystem.purge(absolutePath)
+          for (const compiler of compilers) {
+            compiler.inputFileSystem.purge(absolutePath)
+          }
           removals.add(absolutePath)
         }
       }
       for (const [input, digest] of Object.entries(inputs)) {
         const absolutePath = path.join(execRoot, input)
         if (previousInputs[input] != digest) {
-          worker.compiler.inputFileSystem.purge(absolutePath)
+          for (const compiler of compilers) {
+            compiler.inputFileSystem.purge(absolutePath)
+          }
           changes.add(absolutePath)
         }
       }
-      worker.compiler.modifiedFiles = changes
-      worker.compiler.removedFiles = removals
+      for (const compiler of compilers) {
+        compiler.modifiedFiles = changes
+        compiler.removedFiles = removals
+      }
       let hasConfigChanges = false
-      for (const config of worker.options.config) {
+      // The rspack CLI hands createCompiler the resolved config, not the CLI
+      // options, so there are no config paths to compare; the JSON comparison
+      // in createCompiler covers config changes.
+      for (const config of worker.options?.config ?? []) {
         const configPath = path.join(bazelBin, config)
         if (changes.has(configPath) || removals.has(configPath)) {
           hasConfigChanges = true
@@ -223,29 +248,31 @@ function main(CLI, isRspack) {
     }
 
     if (worker.compiler) {
-      if (worker.compiler.idle) {
-        await new Promise((resolve, reject) =>
-          worker.compiler.cache.endIdle((err) => {
-            if (err) {
-              return reject(err)
-            }
-            worker.compiler.idle = false
-            resolve()
-          })
-        )
-      }
-      if (worker.compiler.readRecords) {
-        await new Promise((resolve, reject) =>
-          worker.compiler.readRecords((err) => {
-            if (err) {
-              return reject(err)
-            }
-            resolve()
-          })
-        )
-      }
+      for (const compiler of worker.getCompilers()) {
+        if (compiler.idle) {
+          await new Promise((resolve, reject) =>
+            compiler.cache.endIdle((err) => {
+              if (err) {
+                return reject(err)
+              }
+              compiler.idle = false
+              resolve()
+            })
+          )
+        }
+        if (compiler.readRecords) {
+          await new Promise((resolve, reject) =>
+            compiler.readRecords((err) => {
+              if (err) {
+                return reject(err)
+              }
+              resolve()
+            })
+          )
+        }
 
-      worker.compiler.fsStartTime = Date.now()
+        compiler.fsStartTime = Date.now()
+      }
     }
 
     worker.previousInputs = inputs
