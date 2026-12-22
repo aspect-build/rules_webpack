@@ -1,1 +1,1 @@
-console.log("no_rules_js")
+console.log('no_rules_js')
