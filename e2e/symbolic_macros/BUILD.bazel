@@ -1,0 +1,81 @@
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load(":defs.bzl", "app_bundle", "app_devserver")
+
+npm_link_all_packages(name = "node_modules")
+
+app_bundle(
+    name = "app",
+    srcs = ["module.js"],
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    webpack_config = "webpack.config.js",
+)
+
+app_bundle(
+    name = "app_worker",
+    srcs = ["module.js"],
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    supports_workers = True,
+    webpack_config = "webpack.config.js",
+)
+
+app_bundle(
+    name = "app_entries",
+    srcs = ["module.js"],
+    entry_points = {"index.js": "app_entries"},
+    node_modules = "//:node_modules",
+    webpack_config = "webpack.config.js",
+)
+
+app_bundle(
+    name = "app_dir",
+    srcs = ["module.js"],
+    entry_points = {
+        "index.js": "main",
+        "second.js": "second",
+    },
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = "webpack.config.js",
+)
+
+app_devserver(
+    name = "devserver",
+    srcs = ["module.js"],
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    webpack_config = "webpack.config.js",
+)
+
+write_source_files(
+    name = "write_app",
+    files = {
+        "expected.js_": ":app.js",
+    },
+)
+
+diff_test(
+    name = "worker_bundle_matches",
+    file1 = "app.js",
+    file2 = "app_worker.js",
+)
+
+diff_test(
+    name = "entries_bundle_matches",
+    file1 = "app.js",
+    file2 = "app_entries.js",
+)
+
+build_test(
+    name = "dir_test",
+    targets = [":app_dir"],
+)
+
+build_test(
+    name = "devserver_test",
+    targets = [":devserver"],
+)

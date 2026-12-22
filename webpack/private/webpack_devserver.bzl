@@ -1,6 +1,7 @@
 """Webpack devserver rule definition."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_devserver")
+load(":macro_args.bzl", "require_plain")
 load(":webpack_binary.bzl", "webpack_binary")
 load(":webpack_create_configs.bzl", "webpack_create_configs")
 
@@ -23,6 +24,12 @@ def webpack_devserver(
     This is a macro that uses
     [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md)
     under the hood.
+
+    To call this macro from a symbolic macro, declare the attributes that you pass to it with
+    `configurable = False`: `chdir`, `configure_devtool`, `configure_mode`, `entry_point`,
+    `entry_points`, `env`, `mode`, `node_modules` and `webpack_config`. Wrapped in a `select`, they
+    cannot be read to derive the targets and arguments, so the macro fails naming the attribute.
+    The other arguments may stay configurable.
 
     When using ibazel, the devserver will automatically reload when the source files change. Note that
     ibazel does not work when using bazel `alias` targets, see https://github.com/bazelbuild/bazel-watcher/issues/100.
@@ -106,6 +113,19 @@ def webpack_devserver(
     if kwargs.pop("tool", None):
         fail("tool attribute is invalid in webpack_devserver. Use js_run_devserver directly instead.")
 
+    for param, value in (
+        ("chdir", chdir),
+        ("configure_devtool", configure_devtool),
+        ("configure_mode", configure_mode),
+        ("entry_point", entry_point),
+        ("entry_points", entry_points),
+        ("env", env),
+        ("mode", mode),
+        ("node_modules", node_modules),
+        ("webpack_config", webpack_config),
+    ):
+        require_plain(value, param, "webpack_devserver")
+
     unwind_chdir_prefix = ""
     if chdir:
         unwind_chdir_prefix = "/".join([".."] * len(chdir.split("/"))) + "/"
@@ -121,7 +141,7 @@ def webpack_devserver(
 
     config_args = ["--config", "{}$(rootpath {})".format(unwind_chdir_prefix, webpack_configs.config)]
 
-    webpack_binary_target = "_{}_webpack_binary".format(name)
+    webpack_binary_target = "{}_webpack_binary".format(name)
 
     webpack_binary(
         name = webpack_binary_target,
