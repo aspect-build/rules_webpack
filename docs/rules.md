@@ -81,7 +81,7 @@ ibazel does not work when using bazel `alias` targets, see https://github.com/ba
 | <a id="webpack_devserver-args"></a>args |  Additional arguments to pass to webpack.<br><br>The `serve` command, the webpack config file (`--config`) and the mode (`--mode`) are automatically set.   |  `[]` |
 | <a id="webpack_devserver-data"></a>data |  Bundle and runtime dependencies of the program.<br><br>Should include the `webpack_bundle` rule `srcs` and `deps`.<br><br>The webpack config and entry_point[s] are automatically passed to data and should not be repeated.   |  `[]` |
 | <a id="webpack_devserver-mode"></a>mode |  The mode to set in the generated base config.   |  `"development"` |
-| <a id="webpack_devserver-bundler"></a>bundler |  The bundler to run, `"webpack"` (default) or `"rspack"`.<br><br>With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli (which brings @rspack/dev-server), and webpack-merge if `webpack_config` is set. See `webpack_bundle`.   |  `"webpack"` |
+| <a id="webpack_devserver-bundler"></a>bundler |  The bundler to run, `"webpack"` (default) or `"rspack"`.<br><br>With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli, and webpack-merge if `webpack_config` is set. On rspack 2.x, @rspack/dev-server is a peer dependency of @rspack/cli, so add it to package.json too. See `webpack_bundle`.   |  `"webpack"` |
 | <a id="webpack_devserver-kwargs"></a>kwargs |  Additional arguments. See [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md).   |  none |
 
 

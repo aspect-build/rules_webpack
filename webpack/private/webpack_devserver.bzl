@@ -103,8 +103,9 @@ def webpack_devserver(
 
         bundler: The bundler to run, `"webpack"` (default) or `"rspack"`.
 
-            With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli (which brings
-            @rspack/dev-server), and webpack-merge if `webpack_config` is set. See `webpack_bundle`.
+            With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli, and webpack-merge
+            if `webpack_config` is set. On rspack 2.x, @rspack/dev-server is a peer dependency of
+            @rspack/cli, so add it to package.json too. See `webpack_bundle`.
 
         **kwargs: Additional arguments. See [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md).
     """

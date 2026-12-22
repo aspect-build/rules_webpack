@@ -30,12 +30,12 @@ webpack_bundle(
 )
 ```
 
-Your `node_modules` must include `@rspack/core` and `@rspack/cli` (plus `@rspack/dev-server` for `webpack_devserver`).
+Your `node_modules` must include `@rspack/core` and `@rspack/cli` (plus `@rspack/dev-server` for `webpack_devserver` on rspack 2.x, where it is a peer dependency).
 
-**Config merging:** Rspack CLI does not support `--merge`, so when a custom
-`webpack_config` is provided it _replaces_ the generated base config entirely
-(you must define entry points, mode, etc. yourself). Without a custom config
-the generated base config is used as-is.
+**Config merging:** like with webpack, the generated config loads your
+`webpack_config` (with the rspack CLI) and merges the Bazel defaults into it, so
+your settings win. The merge uses `webpack-merge`, so add it to `node_modules`
+when you pass a `webpack_config`. Tested with rspack 2.x; 1.x works too.
 
 ## Installation
 
