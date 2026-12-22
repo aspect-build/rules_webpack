@@ -1,8 +1,8 @@
 bcr_test_module:
   module_path: 'e2e/smoke'
   matrix:
-    bazel: ['7.x', '8.x', '9.x']
-    platform: ['debian11', 'macos', 'ubuntu2204', 'windows']
+    bazel: ['8.x', '9.x']
+    platform: ['debian13', 'ubuntu2204', 'macos', 'macos_arm64', 'windows']
   tasks:
     run_tests:
       name: 'Run test module'

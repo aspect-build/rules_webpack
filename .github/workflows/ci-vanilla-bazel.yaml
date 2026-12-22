@@ -58,8 +58,8 @@ jobs:
         shell: bash
         run: |
           bazel test \
-            --test_tag_filters=-skip-on-bazel7 \
-            --build_tag_filters=-skip-on-bazel7 \
+            --test_tag_filters=-skip-on-bazel8 \
+            --build_tag_filters=-skip-on-bazel8 \
             //...
 
   # Provides a stable job name for branch protection rules, gating on all matrix jobs above.
