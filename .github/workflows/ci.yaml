@@ -1,0 +1,104 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  test:
+    uses: bazel-contrib/.github/.github/workflows/bazel.yaml@e5ab8fc4c23cb13783fad499e8bd865fd9f6d669 # v7.6.0
+    with:
+      bazel_versions: '[ "9.x", "8.x" ]'
+      folders: |
+        [
+          ".",
+          "e2e/loaders",
+          "e2e/loaders_jslib",
+          "e2e/path_mapping",
+          "e2e/repo_mapping",
+          "e2e/smoke",
+          "e2e/worker"
+        ]
+      # Only e2e/smoke runs on macOS and Windows, as before the move to these workflows
+      exclude: |
+        [
+          {"bzlmodEnabled": false},
+          {"os": "macos-latest", "folder": "."},
+          {"os": "macos-latest", "folder": "e2e/loaders"},
+          {"os": "macos-latest", "folder": "e2e/loaders_jslib"},
+          {"os": "macos-latest", "folder": "e2e/path_mapping"},
+          {"os": "macos-latest", "folder": "e2e/repo_mapping"},
+          {"os": "macos-latest", "folder": "e2e/worker"},
+          {"os": "windows-latest", "folder": "."},
+          {"os": "windows-latest", "folder": "e2e/loaders"},
+          {"os": "windows-latest", "folder": "e2e/loaders_jslib"},
+          {"os": "windows-latest", "folder": "e2e/path_mapping"},
+          {"os": "windows-latest", "folder": "e2e/repo_mapping"},
+          {"os": "windows-latest", "folder": "e2e/worker"}
+        ]
+  # The shared matrix takes a single test command, so the rules_js flag that turns off the execroot entry point gets its own job.
+  no-execroot:
+    name: no-execroot (${{ matrix.folder }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        folder:
+          - '.'
+          - e2e/loaders
+          - e2e/loaders_jslib
+          - e2e/path_mapping
+          - e2e/repo_mapping
+          - e2e/smoke
+          - e2e/worker
+    env:
+      USE_BAZEL_VERSION: 9.x
+    steps:
+      - uses: actions/checkout@v6
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: true
+          disk-cache: no-execroot-${{ matrix.folder }}
+          repository-cache: true
+      - working-directory: ${{ matrix.folder }}
+        run: bazel test --@aspect_rules_js//js:use_execroot_entry_point=False //...
+      - working-directory: ${{ matrix.folder }}
+        run: |
+          if [[ -f ./test.sh ]]; then
+            ./test.sh --@aspect_rules_js//js:use_execroot_entry_point=False
+          fi
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+  # tag.yaml derives release versions from squash-merge titles, so they must follow Conventional Commits.
+  semantic-pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+  # For branch protection settings, this job provides a "stable" name that can be used to gate PR merges
+  # on "all matrix jobs were successful".
+  conclusion:
+    needs: [test, no-execroot, pre-commit, semantic-pull-request]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - uses: technote-space/workflow-conclusion-action@45ce8e0eb155657ab8ccf346ade734257fd196a5 # v3.0.3
+      # Note: possible conclusion values:
+      # https://github.com/technote-space/workflow-conclusion-action/blob/main/src/constant.ts
+      - name: report success
+        if: ${{ env.WORKFLOW_CONCLUSION == 'success' }}
+        working-directory: /tmp
+        run: echo ${{ env.WORKFLOW_CONCLUSION }} && exit 0
+      - name: report failure
+        if: ${{ env.WORKFLOW_CONCLUSION == 'failure' }}
+        working-directory: /tmp
+        run: echo ${{ env.WORKFLOW_CONCLUSION }} && exit 1
