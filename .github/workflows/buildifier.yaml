@@ -1,0 +1,14 @@
+name: Buildifier
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: buildifier
+        run: bazel run //.github/workflows:buildifier.check

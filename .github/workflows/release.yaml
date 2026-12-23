@@ -1,9 +1,16 @@
 # Cut a release whenever a new tag is pushed to the repo.
-# You should use an annotated tag, like `git tag -a v1.2.3`
-# and put the release notes into the commit message for the tag.
 name: Release
-
 on:
+  # Can be triggered from the tag.yaml workflow
+  workflow_call:
+    inputs:
+      tag_name:
+        required: true
+        type: string
+    secrets:
+      publish_token:
+        required: true
+  # Or, developers can manually push a tag from their clone
   push:
     tags:
       - 'v*.*.*'
@@ -13,19 +20,16 @@ permissions:
   contents: write
 jobs:
   release:
-    # SLSA trusted-builder reusable workflows MUST be referenced by a semantic
-    # version tag, not a commit SHA: slsa-verifier reads the builder ref from the
-    # provenance and rejects a bare SHA ("unexpected ref type"), which breaks the
-    # release-artifact attestations that BCR's presubmit verifies. Do not SHA-pin.
+    # Must be a tag ref, not a SHA: BCR's slsa-verifier rejects attestations whose builder ref isn't refs/tags/*.
     uses: bazel-contrib/.github/.github/workflows/release_ruleset.yaml@v7.6.0
     with:
       release_files: rules_webpack-*.tar.gz
       prerelease: false
-      tag_name: ${{ github.ref_name }}
+      tag_name: ${{ inputs.tag_name || github.ref_name }}
   publish:
     needs: release
     uses: ./.github/workflows/publish.yaml
     with:
-      tag_name: ${{ github.ref_name }}
+      tag_name: ${{ inputs.tag_name || github.ref_name }}
     secrets:
-      publish_token: ${{ secrets.BCR_PUBLISH_TOKEN }}
+      publish_token: ${{ secrets.publish_token || secrets.BCR_PUBLISH_TOKEN }}
