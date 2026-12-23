@@ -4,11 +4,16 @@ load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 
 _config_attrs = {
+    "bundler": attr.string(values = ["webpack", "rspack"], default = "webpack"),
     "chdir": attr.string(),
     "entry_points": attr.label_keyed_string_dict(allow_files = True),
     "config_out": attr.output(),
     "output_dir": attr.bool(),
     "webpack_config": attr.label(allow_files = True),
+    "_rspack_config_template": attr.label(
+        allow_single_file = True,
+        default = Label("//webpack/private:rspack.config.js.tmpl"),
+    ),
     "_webpack_config_template": attr.label(
         allow_single_file = True,
         default = Label("//webpack/private:webpack.config.js.tmpl"),
@@ -81,7 +86,7 @@ def _create_base_config_impl(ctx):
         user_config = json.encode([c for i, c in enumerate(candidates) if c not in candidates[:i]])
 
     ctx.actions.expand_template(
-        template = ctx.file._webpack_config_template,
+        template = ctx.file._rspack_config_template if ctx.attr.bundler == "rspack" else ctx.file._webpack_config_template,
         output = ctx.outputs.config_out,
         substitutions = {
             "{{ENTRIES}}": "\n    entry: {},".format(json.encode(entry_mapping)) if entry_mapping else "",
@@ -101,7 +106,8 @@ def webpack_create_configs(
         entry_points,
         webpack_config,
         chdir,
-        entry_points_mandatory):
+        entry_points_mandatory,
+        bundler = "webpack"):
     """
     Internal use only. Not public API.
 
@@ -114,6 +120,7 @@ def webpack_create_configs(
         webpack_config: a custom webpack config file
         chdir: the dir webpack is run in
         entry_points_mandatory: whether or not entry points must be specified
+        bundler: "webpack" or "rspack", which picks the config template
 
     Returns:
         A struct with:
@@ -134,6 +141,7 @@ def webpack_create_configs(
         entry_points = {entry_point: name} if entry_point else entry_points,
         webpack_config = webpack_config,
         chdir = chdir,
+        bundler = bundler,
         tags = ["manual"],
     )
 

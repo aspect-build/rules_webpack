@@ -8,6 +8,7 @@ load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_fil
 load("@bazel_lib//lib:expand_make_vars.bzl", "expand_locations", "expand_variables")
 load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load(":rspack_binary.bzl", "rspack_binary")
 load(":webpack_binary.bzl", "webpack_binary")
 load(":webpack_create_configs.bzl", "webpack_create_configs")
 
@@ -296,8 +297,9 @@ def webpack_bundle(
         configure_devtool = True,
         use_execroot_entry_point = None,
         supports_workers = False,
+        bundler = "webpack",
         **kwargs):
-    """Runs the webpack-cli under bazel
+    """Runs the webpack-cli, or the rspack CLI, under bazel
 
     Args:
         name: A unique name for this target.
@@ -308,6 +310,10 @@ def webpack_bundle(
             The following packages must be linked into the node_modules supplied:
 
                 webpack, webpack-cli
+
+            With `bundler = "rspack"`:
+
+                @rspack/core, @rspack/cli, and webpack-merge if `webpack_config` is set
 
         srcs: Non-entry point JavaScript source files from the workspace.
 
@@ -405,8 +411,17 @@ def webpack_bundle(
 
             Allows you to enable the Bazel Worker strategy for this library.
 
+        bundler: The bundler to run, `"webpack"` (default) or `"rspack"`.
+
+            Rspack runs with the same generated config: it loads `webpack_config` with the rspack CLI and
+            merges the Bazel defaults into it with `webpack-merge`, which must then be linked into
+            `node_modules`. Tested with rspack 2.x; 1.x works too.
+
         **kwargs: Additional arguments
     """
+
+    if bundler not in ["webpack", "rspack"]:
+        fail("bundler must be \"webpack\" or \"rspack\", got: {}".format(bundler))
 
     webpack_configs = webpack_create_configs(
         name = name,
@@ -415,6 +430,7 @@ def webpack_bundle(
         webpack_config = webpack_config,
         chdir = chdir,
         entry_points_mandatory = not output_dir,
+        bundler = bundler,
     )
 
     # When use_execroot_entry_point is disabled, we use Webpack configs in the
@@ -442,16 +458,50 @@ def webpack_bundle(
         effective_use_execroot = False
 
     webpack_binary_target = "_{}_webpack_binary".format(name)
-    webpack_binary(
-        name = webpack_binary_target,
-        node_modules = node_modules,
-        additional_packages = ["webpack-cli"],
-        data = webpack_configs.files,
-        fixed_args = binary_args,
-    )
+    if bundler == "rspack":
+        rspack_binary(
+            name = webpack_binary_target,
+            node_modules = node_modules,
+            additional_packages = ["@rspack/cli"] + (["webpack-merge"] if webpack_config else []),
+            data = webpack_configs.files,
+            fixed_args = binary_args,
+        )
+    else:
+        webpack_binary(
+            name = webpack_binary_target,
+            node_modules = node_modules,
+            additional_packages = ["webpack-cli"],
+            data = webpack_configs.files,
+            fixed_args = binary_args,
+        )
 
     webpack_worker_binary_target = None
-    if supports_workers:
+    if supports_workers and bundler == "rspack":
+        webpack_worker_binary_target = "_{}_webpack_worker_binary".format(name)
+        copy_file(
+            name = "_{}_copy_webpack_worker".format(name),
+            src = Label("//webpack/private:rspack_worker.js"),
+            out = "_{}_webpack_worker.js".format(name),
+        )
+        copy_file(
+            name = "_{}_copy_bundler_worker".format(name),
+            src = Label("//webpack/private:bundler_worker.js"),
+            out = "_{}_bundler_worker.js".format(name),
+        )
+        js_binary(
+            name = webpack_worker_binary_target,
+            data = [
+                "{}/@rspack/core".format(node_modules),
+                "{}/@rspack/cli".format(node_modules),
+                "_{}_bundler_worker.js".format(name),
+                Label("@aspect_rules_js//js/private/worker:worker.js"),
+            ] + (["{}/webpack-merge".format(node_modules)] if webpack_config else []) + webpack_configs.files,
+            copy_data_to_bin = False,
+            entry_point = "_{}_webpack_worker.js".format(name),
+            fixed_args = binary_args,
+            visibility = ["//visibility:public"],
+        )
+    elif supports_workers:
         webpack_worker_binary_target = "_{}_webpack_worker_binary".format(name)
         copy_file(
             name = "_{}_copy_webpack_worker".format(name),

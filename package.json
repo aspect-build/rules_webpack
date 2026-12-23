@@ -1,9 +1,13 @@
 {
   "private": true,
   "devDependencies": {
+    "@rspack/cli": "2.3.7",
+    "@rspack/core": "2.3.7",
+    "@rspack/dev-server": "2.2.3",
     "webpack": "5.106.2",
     "webpack-cli": "5.1.4",
-    "webpack-dev-server": "5.2.3"
+    "webpack-dev-server": "5.2.3",
+    "webpack-merge": "5.10.0"
   },
   "packageManager": "pnpm@9.0.0",
   "pnpm": {

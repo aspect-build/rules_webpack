@@ -29,6 +29,7 @@ bzl_library(
     srcs = ["webpack_bundle.bzl"],
     visibility = ["//webpack:__subpackages__"],
     deps = [
+        ":rspack_binary",
         ":webpack_binary",
         ":webpack_create_configs",
         "@aspect_rules_js//js:libs",
@@ -53,6 +54,9 @@ bzl_library(
 )
 
 exports_files([
+    "bundler_worker.js",
+    "rspack.config.js.tmpl",
+    "rspack_worker.js",
     "webpack.config.js.tmpl",
     "webpack_worker.js",
 ])
@@ -64,5 +68,15 @@ bzl_library(
     deps = [
         "@bazel_lib//lib:paths",
         "@bazel_skylib//lib:paths",
+    ],
+)
+
+bzl_library(
+    name = "rspack_binary",
+    srcs = ["rspack_binary.bzl"],
+    visibility = ["//webpack:__subpackages__"],
+    deps = [
+        "@aspect_rules_js//js:defs",
+        "@bazel_lib//lib:directory_path",
     ],
 )

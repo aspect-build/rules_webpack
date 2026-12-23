@@ -1,6 +1,7 @@
 """Webpack devserver rule definition."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_devserver")
+load(":rspack_binary.bzl", "rspack_binary")
 load(":webpack_binary.bzl", "webpack_binary")
 load(":webpack_create_configs.bzl", "webpack_create_configs")
 
@@ -17,6 +18,7 @@ def webpack_devserver(
         args = [],
         data = [],
         mode = "development",
+        bundler = "webpack",
         **kwargs):
     """Runs the webpack devserver.
 
@@ -99,12 +101,20 @@ def webpack_devserver(
 
         mode: The mode to set in the generated base config.
 
+        bundler: The bundler to run, `"webpack"` (default) or `"rspack"`.
+
+            With `"rspack"`, `node_modules` must link @rspack/core and @rspack/cli, and webpack-merge
+            if `webpack_config` is set. On rspack 2.x, @rspack/dev-server is a peer dependency of
+            @rspack/cli, so add it to package.json too. See `webpack_bundle`.
+
         **kwargs: Additional arguments. See [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md).
     """
     if kwargs.pop("command", None):
         fail("command attribute is invalid in webpack_devserver. Use js_run_devserver directly instead.")
     if kwargs.pop("tool", None):
         fail("tool attribute is invalid in webpack_devserver. Use js_run_devserver directly instead.")
+    if bundler not in ["webpack", "rspack"]:
+        fail("bundler must be \"webpack\" or \"rspack\", got: {}".format(bundler))
 
     unwind_chdir_prefix = ""
     if chdir:
@@ -117,17 +127,25 @@ def webpack_devserver(
         webpack_config = webpack_config,
         chdir = chdir,
         entry_points_mandatory = False,  # devserver rule doesn't have outputs so entry points are not needed to predict output files
+        bundler = bundler,
     )
 
     config_args = ["--config", "{}$(rootpath {})".format(unwind_chdir_prefix, webpack_configs.config)]
 
     webpack_binary_target = "_{}_webpack_binary".format(name)
 
-    webpack_binary(
-        name = webpack_binary_target,
-        node_modules = node_modules,
-        additional_packages = ["webpack-cli", "webpack-dev-server"],
-    )
+    if bundler == "rspack":
+        rspack_binary(
+            name = webpack_binary_target,
+            node_modules = node_modules,
+            additional_packages = ["@rspack/cli"] + (["webpack-merge"] if webpack_config else []),
+        )
+    else:
+        webpack_binary(
+            name = webpack_binary_target,
+            node_modules = node_modules,
+            additional_packages = ["webpack-cli", "webpack-dev-server"],
+        )
 
     updated_env = dict(env)
     if configure_mode:
