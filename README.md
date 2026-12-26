@@ -47,7 +47,8 @@ where they derive their targets and arguments. Declare with `configurable = Fals
 that the documentation of each macro lists; the macro fails with a message naming the attribute
 otherwise. The other attributes, such as `srcs` and `data`, may stay configurable. Pass the
 macro's `visibility` on to the target: without an explicit `visibility`, a target created inside a
-symbolic macro is only visible within its package.
+symbolic macro is only visible to the package that defines the macro, not to the package that calls
+it.
 
 Output files follow the naming rules as well. Inside a symbolic macro named `app`, the bundle names
 given to `entry_points` have to start with `app` (`{"index.js": "app_main"}`), or you set

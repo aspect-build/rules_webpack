@@ -2,7 +2,7 @@ load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load(":defs.bzl", "app_bundle", "app_devserver")
+load("//macros:defs.bzl", "app_bundle", "app_devserver")
 
 npm_link_all_packages(name = "node_modules")
 
