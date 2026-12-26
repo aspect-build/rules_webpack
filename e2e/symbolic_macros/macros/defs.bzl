@@ -26,7 +26,7 @@ app_bundle = macro(
         "node_modules": attr.label(configurable = False),
         "output_dir": attr.bool(default = False, configurable = False),
         "srcs": attr.label_list(allow_files = True),
-        "supports_workers": attr.bool(default = False, configurable = False),
+        "supports_workers": attr.bool(default = False),
         "webpack_config": attr.label(allow_files = True, configurable = False),
     },
     doc = "Bundles entry points with webpack.",

@@ -1,3 +1,4 @@
+load("@aspect_rules_webpack//webpack:defs.bzl", "webpack_bundle")
 load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -20,6 +21,23 @@ app_bundle(
     entry_point = "index.js",
     node_modules = "//:node_modules",
     supports_workers = True,
+    webpack_config = "webpack.config.js",
+)
+
+config_setting(
+    name = "workers",
+    define_values = {"webpack_workers": "1"},
+)
+
+webpack_bundle(
+    name = "direct_workers",
+    srcs = ["module.js"],
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    supports_workers = select({
+        ":workers": True,
+        "//conditions:default": False,
+    }),
     webpack_config = "webpack.config.js",
 )
 
@@ -62,6 +80,12 @@ diff_test(
     name = "worker_bundle_matches",
     file1 = "app.js",
     file2 = "app_worker.js",
+)
+
+diff_test(
+    name = "direct_workers_bundle_matches",
+    file1 = "app.js",
+    file2 = "direct_workers.js",
 )
 
 diff_test(
