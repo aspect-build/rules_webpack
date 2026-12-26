@@ -19,7 +19,7 @@ const MNEMONIC = 'Webpack'
 // Strip the Bazel-added trailing arg so only the webpack args remain.
 const FIXED_ARGS = process.argv
   .slice(2)
-  .filter(arg => arg !== '--persistent_worker' && !arg.startsWith('@'))
+  .filter((arg) => arg !== '--persistent_worker' && !arg.startsWith('@'))
 
 class WebpackWorker extends WebpackCLI {
   /** @type {import("webpack").Compiler | import("webpack").MultiCompiler | null} */
@@ -114,7 +114,9 @@ class WebpackWorker extends WebpackCLI {
         // Webpack5: clear the "previously emitted" cache
         // https://github.com/webpack/webpack/blob/v5.36.2/lib/Compiler.js#L783-L788
         if (compiler._assetEmittingPreviousFiles) {
-          compiler.hooks.afterEmit.tap("rules_webpack", () => compiler._assetEmittingPreviousFiles.clear());
+          compiler.hooks.afterEmit.tap('rules_webpack', () =>
+            compiler._assetEmittingPreviousFiles.clear()
+          )
         } else {
           // Webpack4: patch the compiler to ensure all assets are re-written on each completion
           const fsCache = new Map()
@@ -125,7 +127,11 @@ class WebpackWorker extends WebpackCLI {
 
           // Cache all file write operations throughout compilation
           const originalWriteFile = compiler.outputFileSystem.writeFile
-          compiler.outputFileSystem.writeFile = function workerWriteFile(p, data, cb) {
+          compiler.outputFileSystem.writeFile = function workerWriteFile(
+            p,
+            data,
+            cb
+          ) {
             fsCache.set(p, data)
             fsWrites.add(p)
             return originalWriteFile.apply(this, arguments)
@@ -136,7 +142,12 @@ class WebpackWorker extends WebpackCLI {
             for (const [p, data] of fsCache.entries()) {
               if (!fsWrites.has(p)) {
                 // TODO: wait for async write?
-                originalWriteFile.call(compiler.outputFileSystem, p, data, () => {})
+                originalWriteFile.call(
+                  compiler.outputFileSystem,
+                  p,
+                  data,
+                  () => {}
+                )
               }
             }
 
@@ -253,11 +264,18 @@ async function emit(request) {
   worker.previousInputs = inputs
 
   return new Promise((resolve, reject) => {
-    console.error(`Running ${MNEMONIC} worker ${path.basename(process.argv[1])}`)
+    console.error(
+      `Running ${MNEMONIC} worker ${path.basename(process.argv[1])}`
+    )
 
     worker.resolve = resolve
     worker.reject = reject
-    worker.run([process.argv[0], process.argv[1], ...FIXED_ARGS, ...request.arguments])
+    worker.run([
+      process.argv[0],
+      process.argv[1],
+      ...FIXED_ARGS,
+      ...request.arguments,
+    ])
   })
 }
 
@@ -276,7 +294,12 @@ function emitOnce() {
       --strategy=${MNEMONIC}=worker`
   )
   const args = getArgsFromParamFile()
-  new WebpackCLI().run([process.argv[0], process.argv[1], ...FIXED_ARGS, ...args])
+  new WebpackCLI().run([
+    process.argv[0],
+    process.argv[1],
+    ...FIXED_ARGS,
+    ...args,
+  ])
 }
 
 function main() {

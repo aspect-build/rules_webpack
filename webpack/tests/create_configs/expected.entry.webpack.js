@@ -82,6 +82,60 @@ function getWebpackCli() {
   return webpackCli
 }
 
+function warnSymlinksFalse(configs, configPath, isArray, configName) {
+  const displayPath = path.relative(process.cwd(), configPath) || configPath
+  const selectedNames = Array.isArray(configName)
+    ? configName
+    : configName
+      ? [configName]
+      : null
+  for (let i = 0; i < configs.length; i++) {
+    const config = configs[i]
+    if (selectedNames && !selectedNames.includes(config?.name)) {
+      continue
+    }
+    const location = isArray
+      ? config?.name
+        ? ` in config "${config.name}"`
+        : ` in config[${i}]`
+      : ''
+    for (const field of ['resolve', 'resolveLoader']) {
+      const resolveCfg = config?.[field]
+      if (!resolveCfg || typeof resolveCfg !== 'object') {
+        continue
+      }
+      const disabledPaths = []
+      if (resolveCfg.symlinks === false) {
+        disabledPaths.push(`${field}.symlinks`)
+      }
+      if (
+        resolveCfg.byDependency &&
+        typeof resolveCfg.byDependency === 'object'
+      ) {
+        for (const [depType, depCfg] of Object.entries(
+          resolveCfg.byDependency
+        )) {
+          if (
+            depCfg &&
+            typeof depCfg === 'object' &&
+            depCfg.symlinks === false
+          ) {
+            disabledPaths.push(`${field}.byDependency.${depType}.symlinks`)
+          }
+        }
+      }
+      for (const propPath of disabledPaths) {
+        console.warn(
+          `Warning: webpack configuration (${displayPath})${location} sets ${propPath} to false. ` +
+            `rules_webpack requires symlink resolution (${field}.symlinks: true, the webpack default) ` +
+            `to resolve transitive dependencies in the rules_js node_modules tree. ` +
+            `If module resolution fails, remove \`${propPath}: false\` or set it to \`true\`.`
+        )
+      }
+    }
+  }
+}
+
 // Loads the user config with webpack-cli, the same way it loads a `--config`
 // file (resolving functions, promises, ESM, `extends`, etc.), and merges the
 // Bazel defaults into each of its configs, so that multi-compiler configs
@@ -100,6 +154,8 @@ module.exports = async function (env, argv) {
     argv,
     disableInterpret: argv?.disableInterpret,
   })
-  const configs = [].concat(options).map((config) => merge(bazelDefaults(v4), config))
+  const rawConfigs = [].concat(options)
+  warnSymlinksFalse(rawConfigs, configPath, Array.isArray(options), argv?.configName)
+  const configs = rawConfigs.map((config) => merge(bazelDefaults(v4), config))
   return Array.isArray(options) ? configs : configs[0]
 }

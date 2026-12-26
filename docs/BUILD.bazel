@@ -1,16 +1,21 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+
 # This load statement must be in the docs/ package rather than anything users depend on
 # so that the dependency on stardoc doesn't leak to them.
-load("@aspect_bazel_lib//lib:docs.bzl", "stardoc_with_diff_test", "update_docs")
+load("@stardoc//stardoc:stardoc.bzl", "stardoc")
 
-stardoc_with_diff_test(
+stardoc(
     name = "rules",
-    bzl_library_target = "//webpack:defs",
+    out = "rules-docgen.md",
+    input = "//webpack:defs.bzl",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = ["//webpack:defs"],
 )
 
-update_docs(
+write_source_files(
     name = "update",
-    tags = [
-        "skip-on-bazel8",
-        "skip-on-bazel9",
-    ],
+    files = {"rules.md": ":rules"},
 )
