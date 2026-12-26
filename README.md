@@ -37,7 +37,7 @@ app_bundle = macro(
         "entry_point": attr.label(allow_files = True, configurable = False),
         "node_modules": attr.label(configurable = False),
         "srcs": attr.label_list(allow_files = True),
-        "supports_workers": attr.bool(default = False),
+        "supports_workers": attr.bool(default = False, configurable = False),
     },
 )
 ```
@@ -45,8 +45,10 @@ app_bundle = macro(
 A symbolic macro wraps a configurable attribute in a `select`, which these macros cannot read
 where they derive their targets and arguments. Declare with `configurable = False` the attributes
 that the documentation of each macro lists; the macro fails with a message naming the attribute
-otherwise. The other attributes, such as `srcs`, `data` and `supports_workers`, may stay
-configurable. Pass the
+otherwise. The other attributes, such as `srcs` and `data`, may stay configurable.
+`supports_workers` may stay configurable too, but then the worker binary is declared in every
+configuration, so `webpack-dev-server` has to be linked into `node_modules`, as with
+`supports_workers = True`. Pass the
 macro's `visibility` on to the target: without an explicit `visibility`, a target created inside a
 symbolic macro is only visible to the package that defines the macro, not to the package that calls
 it.

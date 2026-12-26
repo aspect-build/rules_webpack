@@ -416,7 +416,9 @@ def webpack_bundle(
             Allows you to enable the Bazel Worker strategy for this library.
 
             It may be a `select()`, which the rule resolves per configuration. The worker binary is then
-            declared in every configuration.
+            declared in every configuration, so `webpack-dev-server` has to be linked into `node_modules`,
+            as with `supports_workers = True`. A symbolic macro attribute that is not declared
+            `configurable = False` arrives as a `select()`.
 
         **kwargs: Additional arguments
     """

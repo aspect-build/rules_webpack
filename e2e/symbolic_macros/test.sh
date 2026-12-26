@@ -40,11 +40,14 @@ expect_select_error() {
     fi
 }
 
-# Succeeds when the Webpack action that the query selects runs as a worker.
+# Succeeds when the Webpack action that the query selects runs as a worker; a failed query fails the test.
 uses_worker() {
     local log="$scratch/aquery.txt"
     mkdir -p "$scratch"
-    bazel aquery "$@" > "$log" 2>&1 || return 1
+    if ! bazel aquery "$@" > "$log" 2>&1; then
+        cat "$log" >&2
+        exit_with_message "Expected bazel aquery $* to succeed"
+    fi
     grep -q 'supports-workers: 1' "$log"
 }
 
