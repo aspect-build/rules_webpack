@@ -25,11 +25,11 @@ def webpack_devserver(
     [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md)
     under the hood.
 
-    To call this macro from a symbolic macro, declare the attributes that you pass to it with
-    `configurable = False`: `chdir`, `configure_devtool`, `configure_mode`, `entry_point`,
-    `entry_points`, `env`, `mode`, `node_modules` and `webpack_config`. Wrapped in a `select`, they
-    cannot be read to derive the targets and arguments, so the macro fails naming the attribute.
-    The other arguments may stay configurable.
+    These arguments cannot be a `select()`: `chdir`, `configure_devtool`, `configure_mode`,
+    `entry_point`, `entry_points`, `env`, `mode`, `node_modules` and `webpack_config`. The macro reads
+    them to derive the targets and arguments, so it fails naming the argument. To call this macro from
+    a symbolic macro, declare the attributes that pass them with `configurable = False`. The other
+    arguments may stay configurable.
 
     When using ibazel, the devserver will automatically reload when the source files change. Note that
     ibazel does not work when using bazel `alias` targets, see https://github.com/bazelbuild/bazel-watcher/issues/100.

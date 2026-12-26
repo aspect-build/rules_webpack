@@ -300,11 +300,11 @@ def webpack_bundle(
         **kwargs):
     """Runs the webpack-cli under bazel
 
-    To call this macro from a symbolic macro, declare the attributes that you pass to it with
-    `configurable = False`: `entry_point`, `entry_points`, `node_modules`, `output_dir`,
-    `supports_workers`, `use_execroot_entry_point` and `webpack_config`. Wrapped in a `select`, they
-    cannot be read to derive the targets and arguments, so the macro fails naming the attribute.
-    The other arguments may stay configurable.
+    These arguments cannot be a `select()`: `entry_point`, `entry_points`, `node_modules`,
+    `output_dir`, `use_execroot_entry_point` and `webpack_config`. The macro reads them to derive the
+    targets and arguments, so it fails naming the argument. To call this macro from a symbolic macro,
+    declare the attributes that pass them with `configurable = False`. The other arguments may stay
+    configurable.
 
     Args:
         name: A unique name for this target.
@@ -415,6 +415,9 @@ def webpack_bundle(
 
             Allows you to enable the Bazel Worker strategy for this library.
 
+            It may be a `select()`, which the rule resolves per configuration. The worker binary is then
+            declared in every configuration.
+
         **kwargs: Additional arguments
     """
 
@@ -423,7 +426,6 @@ def webpack_bundle(
         ("entry_points", entry_points),
         ("node_modules", node_modules),
         ("output_dir", output_dir),
-        ("supports_workers", supports_workers),
         ("use_execroot_entry_point", use_execroot_entry_point),
         ("webpack_config", webpack_config),
     ):

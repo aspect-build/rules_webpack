@@ -3,9 +3,10 @@
 def require_plain(value, param, macro):
     """Fail with guidance when `value` is a `select` that `macro` would have to read.
 
-    An attribute of a symbolic macro that is not declared `configurable = False` arrives
-    wrapped in a `select`. Such a value can only be forwarded to a rule, so the macros call
-    this helper for the arguments they read to derive targets, labels and command lines.
+    A `select` can only be forwarded to a rule, so the macros call this helper for the
+    arguments they read to derive targets, labels and command lines. Besides a `select` in a
+    BUILD file, this catches an attribute of a symbolic macro that is not declared
+    `configurable = False`, which arrives wrapped in a `select`.
 
     Args:
         value: the argument passed to the macro
@@ -13,4 +14,4 @@ def require_plain(value, param, macro):
         macro: name of the macro, for the message
     """
     if type(value) == "select":
-        fail("{}: `{}` must not be configurable. In a symbolic macro, declare the attribute that passes it with `configurable = False`.".format(macro, param))
+        fail("{}: `{}` cannot be a `select()`. If it comes from a symbolic macro, declare the attribute with `configurable = False`.".format(macro, param))
