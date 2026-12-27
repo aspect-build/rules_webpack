@@ -21,6 +21,7 @@ jobs:
           "e2e/path_mapping",
           "e2e/repo_mapping",
           "e2e/smoke",
+          "e2e/symbolic_macros",
           "e2e/worker"
         ]
       # Only e2e/smoke runs on macOS and Windows, as before the move to these workflows
@@ -32,12 +33,14 @@ jobs:
           {"os": "macos-latest", "folder": "e2e/loaders_jslib"},
           {"os": "macos-latest", "folder": "e2e/path_mapping"},
           {"os": "macos-latest", "folder": "e2e/repo_mapping"},
+          {"os": "macos-latest", "folder": "e2e/symbolic_macros"},
           {"os": "macos-latest", "folder": "e2e/worker"},
           {"os": "windows-latest", "folder": "."},
           {"os": "windows-latest", "folder": "e2e/loaders"},
           {"os": "windows-latest", "folder": "e2e/loaders_jslib"},
           {"os": "windows-latest", "folder": "e2e/path_mapping"},
           {"os": "windows-latest", "folder": "e2e/repo_mapping"},
+          {"os": "windows-latest", "folder": "e2e/symbolic_macros"},
           {"os": "windows-latest", "folder": "e2e/worker"}
         ]
   # The shared matrix takes a single test command, so the rules_js flag that turns off the execroot entry point gets its own job.
@@ -54,6 +57,7 @@ jobs:
           - e2e/path_mapping
           - e2e/repo_mapping
           - e2e/smoke
+          - e2e/symbolic_macros
           - e2e/worker
     env:
       USE_BAZEL_VERSION: 9.x
