@@ -359,11 +359,15 @@ def webpack_bundle(
 
             Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.
 
+            When set, it replaces the `entry` of `webpack_config` instead of being merged with it.
+
         entry_points: The map of entry points to bundle names.
 
             See https://webpack.js.org/concepts/entry-points/
 
             Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.
+
+            When set, it replaces the `entry` of `webpack_config` instead of being merged with it.
 
             Each bundle name becomes an output file `<bundle name>.js`. Inside a symbolic macro, output files
             follow the naming rules too: prefix the bundle names with the macro's name, or set `output_dir`.

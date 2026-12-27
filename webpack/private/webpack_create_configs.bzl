@@ -84,7 +84,7 @@ def _create_base_config_impl(ctx):
         template = ctx.file._webpack_config_template,
         output = ctx.outputs.config_out,
         substitutions = {
-            "{{ENTRIES}}": "\n    entry: {},".format(json.encode(entry_mapping)) if entry_mapping else "",
+            "{{ENTRY}}": json.encode(entry_mapping) if entry_mapping else "null",
             "{{USER_CONFIG}}": user_config,
         },
     )

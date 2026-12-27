@@ -1,0 +1,81 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("//webpack:defs.bzl", "webpack_bundle", "webpack_devserver")
+load("//webpack/private:webpack_binary.bzl", "webpack_binary")
+
+webpack_bundle(
+    name = "bundle",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_entry_points",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_points = {"index.js": "main"},
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_config_entry",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_bundle(
+    name = "bundle_multi_config",
+    srcs = ["config-entry.js"],
+    chdir = package_name(),
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    output_dir = True,
+    webpack_config = ":webpack.multi.config.js",
+)
+
+write_source_files(
+    name = "write_bundles",
+    files = {
+        "expected": ":bundle",
+        "expected_config_entry": ":bundle_config_entry",
+        "expected_entry_points": ":bundle_entry_points",
+        "expected_multi_config": ":bundle_multi_config",
+    },
+)
+
+webpack_devserver(
+    name = "devserver",
+    chdir = package_name(),
+    data = ["config-entry.js"],
+    entry_point = "index.js",
+    node_modules = "//:node_modules",
+    webpack_config = ":webpack.config.js",
+)
+
+webpack_binary(
+    name = "webpack",
+    additional_packages = ["webpack-cli"],
+    node_modules = "//:node_modules",
+)
+
+js_test(
+    name = "devserver_entry_test",
+    args = ["$(rootpath :webpack)"],
+    data = [
+        "config-entry.js",
+        "devserver.webpack.config.cjs",
+        "index.js",
+        "webpack.config.js",
+        ":webpack",
+    ],
+    entry_point = "devserver_entry_test.cjs",
+)
