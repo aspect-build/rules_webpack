@@ -1,5 +1,5 @@
 const assert = require('assert')
-const {spawnSync} = require('child_process')
+const { spawnSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -111,7 +111,7 @@ const warnOnlyCases = [
 ]
 
 for (const tc of warnOnlyCases) {
-  const {status, output} = runWebpack(tc.config)
+  const { status, output } = runWebpack(tc.config)
   assert.strictEqual(
     status,
     0,
@@ -120,7 +120,9 @@ for (const tc of warnOnlyCases) {
   for (const snippet of tc.expected) {
     assert.ok(
       output.includes(snippet),
-      `${tc.name}: expected output to contain ${JSON.stringify(snippet)}.\nOutput:\n${output}`
+      `${tc.name}: expected output to contain ${JSON.stringify(
+        snippet
+      )}.\nOutput:\n${output}`
     )
   }
   console.log(`PASS: ${tc.name}`)
@@ -154,7 +156,7 @@ const transitiveFailureCases = [
 ]
 
 for (const tc of transitiveFailureCases) {
-  const {status, output} = runWebpack(tc.config)
+  const { status, output } = runWebpack(tc.config)
   assert.notStrictEqual(
     status,
     0,
@@ -163,14 +165,16 @@ for (const tc of transitiveFailureCases) {
   for (const snippet of tc.expected) {
     assert.ok(
       output.includes(snippet),
-      `${tc.name}: expected output to contain ${JSON.stringify(snippet)}.\nOutput:\n${output}`
+      `${tc.name}: expected output to contain ${JSON.stringify(
+        snippet
+      )}.\nOutput:\n${output}`
     )
   }
   console.log(`PASS: ${tc.name}`)
 }
 
 {
-  const {status, output} = runWebpack('multi_false.webpack.config.cjs', [
+  const { status, output } = runWebpack('multi_false.webpack.config.cjs', [
     '--config-name',
     'good',
   ])
@@ -187,7 +191,7 @@ for (const tc of transitiveFailureCases) {
 }
 
 {
-  const {status, output} = runWebpack('multi_false.webpack.config.cjs', [
+  const { status, output } = runWebpack('multi_false.webpack.config.cjs', [
     '--config-name',
     'broken',
   ])
@@ -201,5 +205,7 @@ for (const tc of transitiveFailureCases) {
       output.includes('sets resolve.symlinks to false'),
     `multi-config with --config-name broken: unexpected output.\nOutput:\n${output}`
   )
-  console.log('PASS: multi-config selecting offending config with --config-name')
+  console.log(
+    'PASS: multi-config selecting offending config with --config-name'
+  )
 }

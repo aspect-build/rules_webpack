@@ -1,7 +1,7 @@
-import {print} from "./helper";
+import { print } from './helper'
 
-print();
+print()
 
 if (module.hot) {
-    module.hot.accept('./helper.js', print);
+  module.hot.accept('./helper.js', print)
 }

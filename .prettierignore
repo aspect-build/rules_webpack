@@ -1,3 +1,6 @@
 **/pnpm-lock.yaml
 docs/*.md
 webpack/tests/create_configs/expected.*
+e2e/worker/expected_multi/
+webpack/tests/multi-config/expected/
+webpack/tests/multi-config/expected_b/

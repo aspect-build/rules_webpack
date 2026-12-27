@@ -29,6 +29,7 @@ bzl_library(
     srcs = ["webpack_bundle.bzl"],
     visibility = ["//webpack:__subpackages__"],
     deps = [
+        ":macro_args",
         ":webpack_binary",
         ":webpack_create_configs",
         "@aspect_rules_js//js:libs",
@@ -46,6 +47,7 @@ bzl_library(
     srcs = ["webpack_devserver.bzl"],
     visibility = ["//webpack:__subpackages__"],
     deps = [
+        ":macro_args",
         ":webpack_binary",
         ":webpack_create_configs",
         "@aspect_rules_js//js:defs",
@@ -65,4 +67,10 @@ bzl_library(
         "@bazel_lib//lib:paths",
         "@bazel_skylib//lib:paths",
     ],
+)
+
+bzl_library(
+    name = "macro_args",
+    srcs = ["macro_args.bzl"],
+    visibility = ["//webpack:__subpackages__"],
 )

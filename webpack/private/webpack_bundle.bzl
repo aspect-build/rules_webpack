@@ -8,6 +8,7 @@ load("@bazel_lib//lib:copy_to_bin.bzl", "COPY_FILE_TO_BIN_TOOLCHAINS", "copy_fil
 load("@bazel_lib//lib:expand_make_vars.bzl", "expand_locations", "expand_variables")
 load("@bazel_lib//lib:paths.bzl", "relative_file", "to_rlocation_path")
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load(":macro_args.bzl", "require_plain")
 load(":webpack_binary.bzl", "webpack_binary")
 load(":webpack_create_configs.bzl", "webpack_create_configs")
 
@@ -299,6 +300,12 @@ def webpack_bundle(
         **kwargs):
     """Runs the webpack-cli under bazel
 
+    These arguments cannot be a `select()`: `entry_point`, `entry_points`, `node_modules`,
+    `output_dir`, `use_execroot_entry_point` and `webpack_config`. The macro reads them to derive the
+    targets and arguments, so it fails naming the argument. To call this macro from a symbolic macro,
+    declare the attributes that pass them with `configurable = False`. The other arguments may stay
+    configurable.
+
     Args:
         name: A unique name for this target.
 
@@ -362,6 +369,9 @@ def webpack_bundle(
 
             When set, it replaces the `entry` of `webpack_config` instead of being merged with it.
 
+            Each bundle name becomes an output file `<bundle name>.js`. Inside a symbolic macro, output files
+            follow the naming rules too: prefix the bundle names with the macro's name, or set `output_dir`.
+
         webpack_config: Webpack configuration file.
 
             It may export a config object, a function `(env, argv)` returning one, a promise, or an array of
@@ -409,8 +419,23 @@ def webpack_bundle(
 
             Allows you to enable the Bazel Worker strategy for this library.
 
+            It may be a `select()`, which the rule resolves per configuration. The worker binary is then
+            declared in every configuration, so `webpack-dev-server` has to be linked into `node_modules`,
+            as with `supports_workers = True`. A symbolic macro attribute that is not declared
+            `configurable = False` arrives as a `select()`.
+
         **kwargs: Additional arguments
     """
+
+    for param, value in (
+        ("entry_point", entry_point),
+        ("entry_points", entry_points),
+        ("node_modules", node_modules),
+        ("output_dir", output_dir),
+        ("use_execroot_entry_point", use_execroot_entry_point),
+        ("webpack_config", webpack_config),
+    ):
+        require_plain(value, param, "webpack_bundle")
 
     webpack_configs = webpack_create_configs(
         name = name,
@@ -445,7 +470,7 @@ def webpack_bundle(
         config_entry_for_webpack_bundle_rule = None
         effective_use_execroot = False
 
-    webpack_binary_target = "_{}_webpack_binary".format(name)
+    webpack_binary_target = "{}_webpack_binary".format(name)
     webpack_binary(
         name = webpack_binary_target,
         node_modules = node_modules,
@@ -456,11 +481,11 @@ def webpack_bundle(
 
     webpack_worker_binary_target = None
     if supports_workers:
-        webpack_worker_binary_target = "_{}_webpack_worker_binary".format(name)
+        webpack_worker_binary_target = "{}_webpack_worker_binary".format(name)
         copy_file(
-            name = "_{}_copy_webpack_worker".format(name),
+            name = "{}_copy_webpack_worker".format(name),
             src = Label("//webpack/private:webpack_worker.js"),
-            out = "_{}_webpack_worker.js".format(name),
+            out = "{}_webpack_worker.js".format(name),
         )
         js_binary(
             name = webpack_worker_binary_target,
@@ -471,7 +496,7 @@ def webpack_bundle(
                 Label("@aspect_rules_js//js/private/worker:worker.js"),
             ] + webpack_configs.files,
             copy_data_to_bin = False,
-            entry_point = "_{}_webpack_worker.js".format(name),
+            entry_point = "{}_webpack_worker.js".format(name),
             fixed_args = binary_args,
             visibility = ["//visibility:public"],
         )
