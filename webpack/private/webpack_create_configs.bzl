@@ -129,7 +129,7 @@ def webpack_create_configs(
 
     default_config = "%s.webpack.config.cjs" % name
     _create_base_config(
-        name = "_%s_config" % name,
+        name = "%s_webpack_config" % name,
         config_out = default_config,
         entry_points = {entry_point: name} if entry_point else entry_points,
         webpack_config = webpack_config,
