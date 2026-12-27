@@ -51,6 +51,7 @@ jobs:
           - { path: 'e2e/path_mapping', slug: 'e2e-path_mapping' }
           - { path: 'e2e/repo_mapping', slug: 'e2e-repo_mapping' }
           - { path: 'e2e/smoke', slug: 'e2e-smoke' }
+          - { path: 'e2e/symbolic_macros', slug: 'e2e-symbolic_macros' }
           - { path: 'e2e/worker', slug: 'e2e-worker' }
         bazel:
           - {

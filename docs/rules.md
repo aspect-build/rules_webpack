@@ -18,6 +18,13 @@ webpack_bundle(<a href="#webpack_bundle-name">name</a>, <a href="#webpack_bundle
 
 Runs the webpack-cli under bazel
 
+These arguments cannot be a `select()`: `entry_point`, `entry_points`, `node_modules`,
+`output_dir`, `use_execroot_entry_point` and `webpack_config`. The macro reads them to derive the
+targets and arguments, so it fails naming the argument. To call this macro from a symbolic macro,
+declare the attributes that pass them with `configurable = False`. The other arguments may stay
+configurable.
+
+
 **PARAMETERS**
 
 
@@ -33,12 +40,12 @@ Runs the webpack-cli under bazel
 | <a id="webpack_bundle-env"></a>env |  Environment variables of the action.<br><br>Subject to `$(location)` and make variable expansion.   |  `{}` |
 | <a id="webpack_bundle-output_dir"></a>output_dir |  If True, webpack produces an output directory containing all output files.   |  `False` |
 | <a id="webpack_bundle-entry_point"></a>entry_point |  The point where to start the application bundling process.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.   |  `None` |
-| <a id="webpack_bundle-entry_points"></a>entry_points |  The map of entry points to bundle names.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.   |  `{}` |
+| <a id="webpack_bundle-entry_points"></a>entry_points |  The map of entry points to bundle names.<br><br>See https://webpack.js.org/concepts/entry-points/<br><br>Exactly one of `entry_point` to `entry_points` must be specified if `output_dir` is `False`.<br><br>Each bundle name becomes an output file `<bundle name>.js`. Inside a symbolic macro, output files follow the naming rules too: prefix the bundle names with the macro's name, or set `output_dir`.   |  `{}` |
 | <a id="webpack_bundle-webpack_config"></a>webpack_config |  Webpack configuration file.<br><br>It may export a config object, a function `(env, argv)` returning one, a promise, or an array of these for a multi-compiler build. The Bazel defaults from the generated base config are merged into each config with [webpack-merge](https://github.com/survivejs/webpack-merge): values set in `webpack_config` take precedence, except that arrays (such as `resolveLoader.modules`) are concatenated with the defaults first.<br><br>See https://webpack.js.org/configuration/   |  `None` |
 | <a id="webpack_bundle-configure_mode"></a>configure_mode |  Configure `mode` in the generated base webpack config.<br><br>`mode` is set to `production` if the Bazel compilation mode is `opt` otherwise it is set to `development`.<br><br>The configured value will be overridden if it is set in a supplied `webpack_config`.<br><br>See https://bazel.build/docs/user-manual#compilation-mode for more info on how to configure the compilation mode.   |  `True` |
 | <a id="webpack_bundle-configure_devtool"></a>configure_devtool |  Configure `devtool` in the generated base webpack config.<br><br>`devtool` is set to `eval` if the Bazel compilation mode is `fastbuild`, `eval-source-map` if the Bazel compilation mode is `dbg`, otherwise it is left unset.<br><br>The configured value will be overridden if it is set in a supplied `webpack_config`.<br><br>See https://bazel.build/docs/user-manual#compilation-mode for more info on how to configure the compilation mode.   |  `True` |
 | <a id="webpack_bundle-use_execroot_entry_point"></a>use_execroot_entry_point |  Use the `entry_point` script of the `webpack` `js_binary` that is in the execroot output tree instead of the copy that is in runfiles.<br><br>When set, runfiles are hoisted to the target platform when this is configured and included as target platform execroot inputs to the action. The main advantage is that this results in the Webpack config files being placed adjacent to where the outputs will go. However, a significant downside is that the configs and their dependencies are technically built for the wrong platform--the target platform is generally not the same as the exec platform, and may be radically different in some cases. We therefore recommend setting this to False.<br><br>If not set, the global default from the `@aspect_rules_js//js:use_execroot_entry_point` build flag is used. Set `--@aspect_rules_js//js:use_execroot_entry_point=False` to turn this off by default for all targets in the build.<br><br>See https://github.com/aspect-build/rules_js/blob/main/docs/use_execroot_entry_point.md for more information.   |  `None` |
-| <a id="webpack_bundle-supports_workers"></a>supports_workers |  Experimental! Use only with caution.<br><br>Allows you to enable the Bazel Worker strategy for this library.   |  `False` |
+| <a id="webpack_bundle-supports_workers"></a>supports_workers |  Experimental! Use only with caution.<br><br>Allows you to enable the Bazel Worker strategy for this library.<br><br>It may be a `select()`, which the rule resolves per configuration. The worker binary is then declared in every configuration, so `webpack-dev-server` has to be linked into `node_modules`, as with `supports_workers = True`. A symbolic macro attribute that is not declared `configurable = False` arrives as a `select()`.   |  `False` |
 | <a id="webpack_bundle-kwargs"></a>kwargs |  Additional arguments   |  none |
 
 
@@ -58,6 +65,12 @@ Runs the webpack devserver.
 This is a macro that uses
 [js_run_devserver](https://github.com/aspect-build/rules_js/blob/main/docs/js_run_devserver.md)
 under the hood.
+
+These arguments cannot be a `select()`: `chdir`, `configure_devtool`, `configure_mode`,
+`entry_point`, `entry_points`, `env`, `mode`, `node_modules` and `webpack_config`. The macro reads
+them to derive the targets and arguments, so it fails naming the argument. To call this macro from
+a symbolic macro, declare the attributes that pass them with `configurable = False`. The other
+arguments may stay configurable.
 
 When using ibazel, the devserver will automatically reload when the source files change. Note that
 ibazel does not work when using bazel `alias` targets, see https://github.com/bazelbuild/bazel-watcher/issues/100.
