@@ -10,8 +10,5 @@ pnpm-lock.yaml linguist-generated=true
 
 # Don't include e2e in the distribution artifact, to reduce size.
 # e2e/smoke stays: the BCR presubmit runs it from the release artifact.
-e2e/loaders export-ignore
-e2e/loaders_jslib export-ignore
-e2e/path_mapping export-ignore
-e2e/repo_mapping export-ignore
-e2e/worker export-ignore
+e2e/* export-ignore
+e2e/smoke -export-ignore
