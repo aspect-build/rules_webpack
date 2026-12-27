@@ -12,7 +12,7 @@ PREFIX="rules_webpack-${TAG:1}"
 ARCHIVE="rules_webpack-$TAG.tar.gz"
 
 # NB: configuration for 'git archive' is in /.gitattributes
-git archive --format=tar --prefix=${PREFIX}/ ${TAG} | gzip > $ARCHIVE
+git archive --format=tar --prefix="${PREFIX}/" "${TAG}" | gzip >"$ARCHIVE"
 
 cat << EOF
 ## Using Bzlmod
